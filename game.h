@@ -2,7 +2,8 @@
 #ifndef GAME_H
 #define GAME_H
 
-enum { CL_KNIGHT, CL_ROGUE, CL_PRIEST, CL_MAGE, NCLASS };
+enum { CL_KNIGHT, CL_ROGUE, CL_PRIEST, CL_MAGE, CL_RANGER, CL_ALCHEMIST, CL_BARD, CL_BONEWRIGHT, NCLASS };
+#define NSTARTCLASS 4
 enum { C_SCORCH, C_BLEED, C_ROT, C_DAZE, C_CRACK, C_WARD, C_TAUNT, C_KINDLE, NCOND };
 
 /* who a hero skill can be aimed at */
@@ -12,9 +13,10 @@ enum { MT_MELEE, MT_ANY, MT_LOWEST, MT_ALL, MT_SELF, MT_BACK };
 /* intent icons */
 enum { IC_ATTACK, IC_MULTI, IC_BLOCK, IC_FIRE, IC_BLEED, IC_ROT, IC_BUFF, IC_SUMMON, IC_DAZED, IC_HEAL };
 /* how an action looks */
-enum { FX_SLASH, FX_STAB, FX_BOLT, FX_HOLY, FX_HEAL, FX_WARD, FX_BLAST, FX_BITE, FX_SWEEP, FX_KNIVES, FX_BUFF, FX_SWAP, FX_BREATH };
+enum { FX_SLASH, FX_STAB, FX_BOLT, FX_HOLY, FX_HEAL, FX_WARD, FX_BLAST, FX_BITE, FX_SWEEP, FX_KNIVES, FX_BUFF, FX_SWAP, FX_BREATH, FX_ARROW, FX_SONG };
 /* extra rules on a skill */
-enum { SP_NONE, SP_VS_CRACKED, SP_VS_UNDEAD, SP_CLEANSE, SP_SWAP, SP_VS_SCORCHED, SP_SUMMON };
+enum { SP_NONE, SP_VS_CRACKED, SP_VS_UNDEAD, SP_CLEANSE, SP_SWAP, SP_VS_SCORCHED, SP_SUMMON,
+       SP_PIERCE, SP_SPLASH, SP_ACID, SP_ROUSE, SP_DIRGE, SP_DRAIN, SP_FRONT_WARD, SP_SNARE, SP_VS_BACK };
 
 typedef struct {
     const char *name;      /* 7 letters at most, it sits on a button */
@@ -71,7 +73,8 @@ typedef struct { int type, unit, value, flag, src; } Event;
 
 typedef struct {
     Unit u[NU];
-    int order[NU], norder, turn_i, round;
+    int order[24], norder, turn_i, round;
+    int snare, hero_hits;
     int actor;
     int emberheart_used, summoned, boss_step;
     Event ev[96]; int nev;
@@ -100,8 +103,11 @@ typedef struct {
     int grid[MAPH][MAPW];       /* room index, or -1 */
     int gold, rounds, kills, explored;
     int dmg_bonus, dmg_taken, next_ward;
-    int shop_hero, shop_skill, shop_relic, shop_sold[3];
+    int shop_hero, shop_skill, shop_relic, shop_sold[4];
     int fight_comp_override[4], override_on;   /* events that start a fight */
+    int danger, carto, market, shop_relic2;
+    int relic_ok[NRELIC];        /* relics that can turn up anywhere (the rest hide in vaults and elites) */
+    int relics_gained, unlock_mask;
     Battle b;
 } Run;
 
@@ -146,11 +152,30 @@ int  fight_gold(Run *r);
 /* out of combat */
 int  random_new_skill(Run *r, int hero);           /* a skill this hero doesn't have, or -1 */
 int  random_free_relic(Run *r);
+int  random_relic_any(Run *r, int allow_locked);
 void gain_relic(Run *r, int relic);
 void heal_party(Run *r, int pct);
 void hurt_hero(Run *r, int h, int amount);         /* never below 1 */
 void upgrade_skill(Run *r, int h, int slot);
 extern const char *SHRINE_NAMES[NSHR], *SHRINE_TEXT[NSHR];
+
+/* between runs: what the town remembers */
+enum { UP_FORGE, UP_CHAPEL, UP_CARTO, UP_MARKET, NUP };
+typedef struct {
+    int gold;
+    int unlocked[NCLASS], hired[NCLASS];
+    int up[NUP];
+    int danger;
+    int relic_found[NRELIC];
+    int runs, wins, falls;
+} Profile;
+extern const int UP_MAX[NUP], UP_COST[NUP][2], HIRE_COST;
+extern const char *UNLOCK_HINT[NCLASS];
+void profile_default(Profile *p);
+int  profile_save(const Profile *p, const char *path);
+int  profile_load(Profile *p, const char *path);
+void run_apply_profile(Run *r, const Profile *p);
+int  shop_price(const Run *r, int item);
 
 /* saving */
 int  run_save(const Run *r, const char *path);

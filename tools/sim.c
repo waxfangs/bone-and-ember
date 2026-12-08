@@ -50,6 +50,9 @@ static int ai_pick(Run *r, int a, int *target)
             if (sk->cond == C_TAUNT) sc = 2;
             if (sk->special == SP_CLEANSE) { int c = 0; for (int q = 0; q < 5; q++) c += b->u[t].cond[q] > 0; sc += c * 3; }
             if (sk->special == SP_SWAP) sc = 0.5f;
+            if (sk->special == SP_SNARE) sc = b->snare ? 0 : 5;
+            if (sk->special == SP_ROUSE) sc = 5;
+            if (sk->special == SP_DIRGE) sc += 2;
             sc += (rand() % 100) / 100.f;
             if (sc > bscore) { bscore = sc; best = k; bt = t; }
         }
@@ -100,13 +103,13 @@ int main(int argc, char **argv)
     srand(7); rng_seed(99);
     int wins = 0, died_elite = 0, died_boss = 0, died_fight = 0;
     long rounds = 0, fights = 0;
-    int combos[4][3] = { { 0, 1, 2 }, { 0, 1, 3 }, { 0, 2, 3 }, { 1, 2, 3 } };
-    int cwin[4] = { 0 }, cn[4] = { 0 };
+    int cwin[NCLASS] = { 0 }, cn[NCLASS] = { 0 };
     static Run run;
     for (int i = 0; i < N; i++) {
-        int c = i % 4;
-        run_new(&run, combos[c]); cn[c]++;
-        /* visit rooms nearest first, boss last */
+        int c[3];
+        c[0] = rand() % NCLASS; do c[1] = rand() % NCLASS; while (c[1] == c[0]); do c[2] = rand() % NCLASS; while (c[2] == c[0] || c[2] == c[1]);
+        run_new(&run, c);
+        for (int k = 0; k < 3; k++) cn[c[k]]++;
         int order[MAXROOMS], n = 0, boss = -1;
         for (int d = 0; d < 12; d++) for (int k = 1; k < run.nrooms; k++) if (run.rooms[k].dist == d) { if (run.rooms[k].type == RT_BOSS) boss = k; else order[n++] = k; }
         int alive = 1;
@@ -125,10 +128,9 @@ int main(int argc, char **argv)
             }
             rounds += run.rounds - r0;
         }
-        if (alive && boss >= 0) { run.cur = boss; if (fight(&run) > 0) { wins++; cwin[c]++; } else died_boss++; }
+        if (alive && boss >= 0) { run.cur = boss; if (fight(&run) > 0) { wins++; for (int k = 0; k < 3; k++) cwin[c[k]]++; } else died_boss++; }
     }
     printf("win %.1f%%  fell: fights %.1f%% elite %.1f%% boss %.1f%%  avg rounds/fight %.1f\n", 100.0 * wins / N, 100.0 * died_fight / N, 100.0 * died_elite / N, 100.0 * died_boss / N, fights ? (double)rounds / fights : 0);
-    const char *nm[4] = { "K R P", "K R M", "K P M", "R P M" };
-    for (int c = 0; c < 4; c++) printf("%s  win %.1f%%\n", nm[c], 100.0 * cwin[c] / cn[c]);
+    for (int k = 0; k < NCLASS; k++) printf("%-11s in party: win %.1f%%\n", CLASSES[k].name, 100.0 * cwin[k] / (cn[k] ? cn[k] : 1));
     return 0;
 }

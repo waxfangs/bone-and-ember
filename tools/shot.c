@@ -16,7 +16,14 @@ static void press(int b) { ui_press(b); ui_update(1 / 30.f); ui_draw(frame); ui_
 int main(void)
 {
     ui_init(3);
+    ui_debug_profile(140, 1);
     ui_debug_state(0); run(2); save("/tmp/s_title.ppm");
+    ui_debug_state(8); run(1.5f); save("/tmp/s_town.ppm");
+    press(B_LEFT); press(B_LEFT); run(0.3f); save("/tmp/s_town2.ppm");
+    ui_debug_state(9); run(1); save("/tmp/s_barracks.ppm");
+    ui_debug_state(10); run(1); save("/tmp/s_party8.ppm");
+    { int c2[3] = { 7, 4, 6 }; ui_debug_start(c2, 0); run(14); save("/tmp/s_newheroes.ppm"); }
+    { int c2[3] = { 5, 0, 2 }; ui_debug_start(c2, 1); run(14); save("/tmp/s_alch.ppm"); }
     int cls[3] = { 0, 1, 3 };
     ui_debug_start(cls, 0); run(14); save("/tmp/s_choose.ppm");
     press(B_X); run(0.2f); save("/tmp/s_target.ppm");

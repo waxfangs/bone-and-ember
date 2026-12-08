@@ -2,3 +2,5 @@ boneandember
 dist/
 tools/*x
 *.ppm
+profile.dat
+save.dat

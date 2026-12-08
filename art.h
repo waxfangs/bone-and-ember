@@ -11,6 +11,9 @@ void art_hero(int cls, float x, float by, float t, float lean, float scale);
 void art_monster(int type, float x, float by, float t, float lean, float scale);
 float art_top(int hero, int type);           /* how tall the figure is (for markers) */
 float art_halfwidth(int hero, int type);
+extern const float TOWN_X[6];
+void art_town_background(uint32_t *buf);
+void art_town_lights(float t, Col gold, Col ember);
 void art_icon(int icon, float cx, float cy, Col c, float a);
 void art_cond(int cond, float cx, float cy, float a);
 

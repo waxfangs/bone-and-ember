@@ -135,6 +135,8 @@ void sfx(int id)
     case SFX_REWARD:  pluck(0, .3f, note(-5)); pluck(.1f, .3f, note(0)); pluck(.2f, .28f, note(3)); break;
     case SFX_LOSE:    pluck(0, .34f, note(-12)); pluck(.25f, .32f, note(-16)); pluck(.5f, .32f, note(-19)); pluck(.75f, .36f, note(-24)); sweep(.75f, .3f, 1.5f, 70, 40, 1.4f); break;
     case SFX_BOSS:    sweep(0, .7f, 1.6f, 80, 34, 1.4f); noise(0, .3f, 2, .04f, .02f, 1.4f); clicks(.2f, .15f, .8f); break;
+    case SFX_SONG:    pluck(0, .26f, note(3)); pluck(.07f, .24f, note(7)); pluck(.14f, .24f, note(10)); pluck(.21f, .2f, note(15)); break;
+    case SFX_COIN:    bell(0, .14f, 22, 2400); bell(.06f, .12f, 22, 3100); bell(.12f, .1f, 26, 2700); break;
     case SFX_STEP:    noise(0, .25f, 28, .2f, .15f, 0); noise(.32f, .22f, 28, .2f, .15f, 0); break;
     }
     SDL_UnlockAudioDevice(dev);

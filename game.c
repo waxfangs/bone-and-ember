@@ -40,13 +40,49 @@ const Skill SKILLS[] = {
     { "INFERNO", "SCORCHES EVERY ENEMY FOR 3 TURNS",         T_ALL_EN,   1, 2, 1, 0, C_SCORCH, 3, 100,  3, FX_BLAST,  SP_NONE, 0 },
     { "PYRE",    "HITS FOR 5-8, +4 ON A SCORCHED ENEMY",     T_ANY,      5, 8, 1, 0, -1,       0,   0,  2, FX_BOLT,   SP_VS_SCORCHED, 4 },
     { "EMBERS",  "THREE EMBERS, 1-3 EACH",                   T_ANY,      1, 3, 3, 0, -1,       0,   0,  1, FX_BOLT,   SP_NONE, 0 },
+    /* Ranger */
+    { "SHOT",    "AN ARROW AT ANY ENEMY, 3-6",               T_ANY,      3, 6, 1, 0, -1,       0,   0,  0, FX_ARROW,  SP_NONE, 0 },
+    { "SNARE",   "THE NEXT ENEMY TO ATTACK TAKES 7",         T_SELF,     0, 0, 0, 0, -1,       0,   0,  2, FX_BUFF,   SP_SNARE, 7 },
+    { "VOLLEY",  "ARROWS ON ALL ENEMIES, 2-3 EACH",          T_ALL_EN,   2, 3, 1, 0, -1,       0,   0,  2, FX_ARROW,  SP_NONE, 0 },
+    { "MARK",    "MARKS AN ENEMY: +50% DAMAGE, 3 TURNS",     T_ANY,      0, 0, 0, 0, C_CRACK,  3, 100,  2, FX_ARROW,  SP_NONE, 0 },
+    { "PIERCE",  "HITS AN ENEMY AND THE ONE BEHIND, 3-5",    T_ANY,      3, 5, 1, 0, -1,       0,   0,  1, FX_ARROW,  SP_PIERCE, 0 },
+    { "SNIPE",   "HITS FOR 5-8, +3 ON THE BACK ENEMY",       T_ANY,      5, 8, 1, 0, -1,       0,   0,  2, FX_ARROW,  SP_VS_BACK, 3 },
+    { "RAIN",    "ARROWS ON ALL 2-3, MAY BLEED",             T_ALL_EN,   2, 3, 1, 0, C_BLEED,  2,  50,  3, FX_ARROW,  SP_NONE, 0 },
+    /* Alchemist */
+    { "VIAL",    "A THROWN VIAL 3-5 THAT ROTS",              T_ANY,      3, 5, 1, 0, C_ROT,    2, 100,  0, FX_BOLT,   SP_NONE, 0 },
+    { "BOMB",    "2-4 ON AN ENEMY AND ITS NEIGHBOURS",       T_ANY,      2, 4, 1, 0, C_SCORCH, 2, 100,  2, FX_BOLT,   SP_SPLASH, 0 },
+    { "TONIC",   "HEALS AN ALLY 5, CLEARS CONDITIONS",       T_ALLY,     0, 0, 0, 5, -1,       0,   0,  1, FX_HEAL,   SP_CLEANSE, 0 },
+    { "FUMES",   "FUMES ON ALL ENEMIES 1-2, MAY DAZE",       T_ALL_EN,   1, 2, 1, 0, C_DAZE,   1,  35,  3, FX_BLAST,  SP_NONE, 0 },
+    { "ACID",    "ACID 2-3 THAT CRACKS AND ROTS",            T_ANY,      2, 3, 1, 0, -1,       0,   0,  1, FX_BOLT,   SP_ACID, 0 },
+    { "ELIXIR",  "HEALS THE WHOLE PARTY 5",                  T_PARTY,    0, 0, 0, 5, -1,       0,   0,  3, FX_HEAL,   SP_NONE, 0 },
+    { "NAPALM",  "FIRE ON ALL ENEMIES 2-3, SCORCHES",        T_ALL_EN,   2, 3, 1, 0, C_SCORCH, 2, 100,  3, FX_BLAST,  SP_NONE, 0 },
+    /* Bard */
+    { "DISCORD", "A SHRILL NOTE 2-4, MAY DAZE",              T_ANY,      2, 4, 1, 0, C_DAZE,   1,  30,  0, FX_SONG,   SP_NONE, 0 },
+    { "ROUSE",   "AN ALLY TAKES ANOTHER TURN, RIGHT NOW",    T_OTHER_ALLY,0,0, 0, 0, -1,       0,   0,  3, FX_SONG,   SP_ROUSE, 0 },
+    { "BALLAD",  "HEALS THE WHOLE PARTY 3",                  T_PARTY,    0, 0, 0, 3, -1,       0,   0,  1, FX_SONG,   SP_NONE, 0 },
+    { "DIRGE",   "ALL ENEMIES ACT LAST THIS ROUND",          T_ALL_EN,   1, 1, 1, 0, -1,       0,   0,  2, FX_SONG,   SP_DIRGE, 0 },
+    { "ANTHEM",  "THE WHOLE PARTY'S NEXT HIT DEALS +50%",    T_PARTY,    0, 0, 0, 0, C_KINDLE, 1, 100,  3, FX_SONG,   SP_NONE, 0 },
+    { "LULLABY", "AN ENEMY FALLS ASLEEP: LOSES A TURN",      T_ANY,      0, 0, 0, 0, C_DAZE,   1, 100,  3, FX_SONG,   SP_NONE, 0 },
+    { "REQUIEM", "A DARK SONG: ALL ENEMIES 2-3, ROTS",       T_ALL_EN,   2, 3, 1, 0, C_ROT,    2, 100,  2, FX_SONG,   SP_NONE, 0 },
+    /* Bonewright */
+    { "SPEAR",   "A BONE SPEAR 3-5 THAT BLEEDS",             T_MELEE,    3, 5, 1, 0, C_BLEED,  2, 100,  0, FX_STAB,   SP_NONE, 0 },
+    { "MARROW",  "DRAINS 3-4 AND HEALS THE BONEWRIGHT",      T_ANY,      3, 4, 1, 0, -1,       0,   0,  1, FX_BOLT,   SP_DRAIN, 0 },
+    { "RAMPART", "WARDS THE FRONT TWO HEROES",               T_PARTY,    0, 0, 0, 0, C_WARD,   1, 100,  2, FX_WARD,   SP_FRONT_WARD, 0 },
+    { "RATTLE",  "CRACKS EVERY ENEMY FOR 2 TURNS",           T_ALL_EN,   0, 0, 0, 0, C_CRACK,  2, 100,  3, FX_BLAST,  SP_NONE, 0 },
+    { "SHARDS",  "THREE BONE SHARDS, 1-2 EACH",              T_ANY,      1, 2, 3, 0, -1,       0,   0,  1, FX_KNIVES, SP_NONE, 0 },
+    { "DUST",    "GRAVE DUST ON ALL ENEMIES 1-3, ROTS",      T_ALL_EN,   1, 3, 1, 0, C_ROT,    2, 100,  2, FX_BLAST,  SP_NONE, 0 },
+    { "OSSUARY", "AN ALLY'S WARD BLOCKS TWO HITS",           T_ALLY,     0, 0, 0, 0, C_WARD,   2, 100,  2, FX_WARD,   SP_NONE, 0 },
 };
 
 const ClassDef CLASSES[NCLASS] = {
     { "KNIGHT",     "FRONT-LINE PROTECTOR",  32, 3, {  0,  1,  2,  3 }, {  4,  5,  6 } },
-    { "ROGUE",      "SINGLE-TARGET STRIKER", 22, 7, {  7,  8,  9, 10 }, { 11, 12, 13 } },
+    { "ROGUE",      "SINGLE-TARGET STRIKER", 23, 7, {  7,  8,  9, 10 }, { 11, 12, 13 } },
     { "PRIEST",     "HEALER AND SUPPORT",    24, 4, { 14, 15, 16, 17 }, { 18, 19, 20 } },
-    { "EMBER MAGE", "RANGED SPELLCASTER",    19, 5, { 21, 22, 23, 24 }, { 25, 26, 27 } },
+    { "EMBER MAGE", "RANGED SPELLCASTER",    21, 5, { 21, 22, 23, 24 }, { 25, 26, 27 } },
+    { "RANGER",     "BACK-ROW MARKSMAN",     22, 6, { 28, 29, 30, 31 }, { 32, 33, 34 } },
+    { "ALCHEMIST",  "BOMBS AND TONICS",      20, 4, { 35, 36, 37, 38 }, { 39, 40, 41 } },
+    { "BARD",       "SONGS THAT BEND TURNS", 21, 6, { 42, 43, 44, 45 }, { 46, 47, 48 } },
+    { "BONEWRIGHT", "BONE MAGIC: DRAIN, GUARD", 26, 3, { 49, 50, 51, 52 }, { 53, 54, 55 } },
 };
 
 /*  name, target, min, max, heal, cond, turns, %, self_cond, icon, fx, weight */
@@ -156,6 +192,7 @@ void run_new(Run *r, const int cls[3])
         init_hero(&r->hero[i], cls[i]);
         r->hero[i].slot = i;
     }
+    for (int i = 0; i < NRELIC; i++) r->relic_ok[i] = 1;
     floor_generate(r);
 }
 
@@ -174,7 +211,12 @@ void battle_start(Run *r)
     const int *comp = r->override_on ? r->fight_comp_override : r->rooms[r->cur].comp;
     int s = 0;
     for (int i = 0; i < 4; i++)
-        if (comp[i] >= 0) { init_mon(&b->u[FIRST_MON + s], comp[i], s); s++; }
+        if (comp[i] >= 0) {
+            Unit *m = &b->u[FIRST_MON + s];
+            init_mon(m, comp[i], s);
+            m->hp = m->maxhp = m->maxhp * (100 + 15 * r->danger) / 100;
+            s++;
+        }
     battle_new_round(r);
 }
 
@@ -290,9 +332,10 @@ static int hurt(Run *r, int src, int t, int amount, int crit)
     Battle *b = B(r);
     Unit *u = &b->u[t];
     if (!u->alive) return 0;
-    if (u->cond[C_WARD]) { u->cond[C_WARD] = 0; ev(r, EV_BLOCK, t, 0, 0, src); return 0; }
+    if (u->cond[C_WARD]) { u->cond[C_WARD]--; ev(r, EV_BLOCK, t, 0, 0, src); return 0; }
     if (amount < 1) amount = 1;
     u->hp -= amount;
+    if (t < FIRST_MON) b->hero_hits++;
     ev(r, EV_DMG, t, amount, crit, src);
     if (u->hp <= 0) {
         u->hp = 0; u->alive = 0;
@@ -341,6 +384,7 @@ int battle_next_actor(Run *r)
             int d = r->relic[R_TINDER] && a >= FIRST_MON ? 3 : 2;
             u->cond[C_SCORCH]--;
             ev(r, EV_TICK, a, d, C_SCORCH, -1);
+            if (a < FIRST_MON) b->hero_hits++;
             /* a ward doesn't stop burning */
             u->hp -= d;
             if (u->hp <= 0) { u->hp = 0; u->alive = 0; ev(r, EV_DEATH, a, 0, 0, -1); if (a >= FIRST_MON) r->kills++; }
@@ -364,6 +408,7 @@ static int bleed_check(Run *r, int a)
     if (u->cond[C_BLEED] && u->alive) {
         u->cond[C_BLEED]--;
         ev(r, EV_TICK, a, 2, C_BLEED, -1);
+        if (a < FIRST_MON) B(r)->hero_hits++;
         u->hp -= 2;
         if (u->hp <= 0) { u->hp = 0; u->alive = 0; ev(r, EV_DEATH, a, 0, 0, -1); if (a >= FIRST_MON) r->kills++; return 0; }
     }
@@ -434,6 +479,12 @@ static int base_damage(Run *r, int actor, int s, int t, int roll, int *crit)
     if (sk->special == SP_VS_CRACKED && b->u[t].cond[C_CRACK]) d += sk->bonus;
     if (sk->special == SP_VS_UNDEAD && b->u[t].undead) d += sk->bonus;
     if (sk->special == SP_VS_SCORCHED && b->u[t].cond[C_SCORCH]) d += sk->bonus;
+    if (sk->special == SP_VS_BACK) {
+        int back = 1;
+        for (int i = FIRST_MON; i < NU; i++) if (b->u[i].alive && b->u[i].slot > b->u[t].slot) back = 0;
+        if (back) d += sk->bonus;
+    }
+    if (b->u[t].cond[C_ROT]) d += 1;
     if (b->u[actor].cond[C_KINDLE]) d *= 1.5f;
     if (b->u[t].cond[C_CRACK]) d *= 1.5f;
     if (crit) { *crit = crit_roll(r); if (*crit) d *= 1.5f; }
@@ -467,6 +518,26 @@ void hero_act(Run *r, int a, int s, int target)
     case T_SELF: T[n++] = a; break;
     default: if (target >= 0) T[n++] = target; break;
     }
+    if (target >= FIRST_MON && (sk->special == SP_PIERCE || sk->special == SP_SPLASH)) {
+        int ts = b->u[target].slot;
+        for (int i = FIRST_MON; i < NU && n < 4; i++) {
+            if (!b->u[i].alive || i == target) continue;
+            if (b->u[i].slot == ts + 1 || (sk->special == SP_SPLASH && b->u[i].slot == ts - 1)) T[n++] = i;
+        }
+    }
+    if (sk->special == SP_FRONT_WARD) { int k = 0; for (int i = 0; i < n; i++) if (b->u[T[i]].slot < 2) T[k++] = T[i]; n = k; }
+    if (sk->special == SP_SNARE) { b->snare = sk->bonus + (slot >= 0 ? u->up[slot] * 2 : 0); ev(r, EV_COND, a, C_TAUNT, 1, a); }
+    if (sk->special == SP_ROUSE && target >= 0 && target < FIRST_MON && b->u[target].alive && b->norder < 24) {
+        for (int i = b->norder; i > b->turn_i; i--) b->order[i] = b->order[i - 1];
+        b->order[b->turn_i] = target; b->norder++;
+        ev(r, EV_COND, target, C_KINDLE, 2, a);
+    }
+    if (sk->special == SP_DIRGE) {
+        int tmp[24], k = 0;
+        for (int i = b->turn_i; i < b->norder; i++) if (b->order[i] < FIRST_MON) tmp[k++] = b->order[i];
+        for (int i = b->turn_i; i < b->norder; i++) if (b->order[i] >= FIRST_MON) tmp[k++] = b->order[i];
+        for (int i = 0; i < k; i++) b->order[b->turn_i + i] = tmp[i];
+    }
     int dealt = 0;
     for (int i = 0; i < n; i++) {
         int t = T[i];
@@ -474,8 +545,10 @@ void hero_act(Run *r, int a, int s, int target)
             for (int h = 0; h < sk->hits && b->u[t].alive; h++) {
                 int crit = 0;
                 int d = base_damage(r, a, s, t, rnd(sk->dmin, sk->dmax), &crit);
-                if (hurt(r, a, t, d, crit) > 0) {
+                int got = hurt(r, a, t, d, crit);
+                if (got > 0) {
                     dealt = 1;
+                    if (sk->special == SP_DRAIN) heal(r, a, a, got);
                     if (r->relic[R_EMBERHEART] && !b->emberheart_used && b->u[t].alive) { b->emberheart_used = 1; give(r, a, t, C_SCORCH, 2); }
                 }
             }
@@ -487,6 +560,7 @@ void hero_act(Run *r, int a, int s, int target)
             if (had) ev(r, EV_CLEANSE, t, 0, 0, a);
         }
         if (sk->special == SP_BLESS) { give(r, a, t, C_WARD, 1); give(r, a, t, C_KINDLE, 1); }
+        if (sk->special == SP_ACID && b->u[t].alive) { give(r, a, t, C_CRACK, 2); give(r, a, t, C_ROT, 2); }
         if (sk->special == SP_SWAP && b->u[t].alive) {
             int tmp = u->slot; u->slot = b->u[t].slot; b->u[t].slot = tmp;
             ev(r, EV_SWAP, a, t, 0, a);
@@ -521,6 +595,11 @@ void monster_act(Run *r, int a)
     if (u->intent < 0) return;
     if (!bleed_check(r, a)) return;
     const Move *mv = &MONS[u->type].mv[u->intent];
+    if (b->snare > 0 && mv->dmax > 0) {
+        int d = b->snare; b->snare = 0;
+        hurt(r, -1, a, d, 0);
+        if (!u->alive) return;
+    }
     if (u->type == M_WYRM) { if (u->intent == 4) { summon_bones(r); return; } b->boss_step++; }
 
     int T[3], n = 0;
@@ -536,7 +615,7 @@ void monster_act(Run *r, int a)
     for (int i = 0; i < n; i++) {
         int t = T[i];
         if (mv->dmax > 0) {
-            float d = (float)rnd(mv->dmin, mv->dmax) + r->dmg_taken;
+            float d = (float)rnd(mv->dmin, mv->dmax) + r->dmg_taken + r->danger / 2 + (b->u[t].cond[C_ROT] ? 1 : 0);
             if (u->cond[C_KINDLE]) d *= 1.5f;
             if (b->u[t].cond[C_CRACK]) d *= 1.5f;
             if (hurt(r, a, t, (int)(d + .5f), 0) > 0) dealt = 1;
@@ -561,12 +640,16 @@ int random_new_skill(Run *r, int h)
     return n ? opts[rnd(0, n - 1)] : -1;
 }
 
-int random_free_relic(Run *r)
+int random_relic_any(Run *r, int allow_locked)
 {
     int f[NRELIC], n = 0;
-    for (int i = 0; i < NRELIC; i++) if (!r->relic[i]) f[n++] = i;
+    /* prefer one that hasn't been found yet, when that's allowed */
+    if (allow_locked) for (int i = 0; i < NRELIC; i++) if (!r->relic[i] && !r->relic_ok[i]) f[n++] = i;
+    if (!n) for (int i = 0; i < NRELIC; i++) if (!r->relic[i] && r->relic_ok[i]) f[n++] = i;
     return n ? f[rnd(0, n - 1)] : -1;
 }
+
+int random_free_relic(Run *r) { return random_relic_any(r, 0); }
 
 void rewards_roll(Run *r, Reward out[3], int kind)
 {
@@ -579,7 +662,8 @@ void rewards_roll(Run *r, Reward out[3], int kind)
     }
     if (!found) { out[0].type = RW_GOLD; out[0].amount = 25; }
     /* a relic (always from elites and chests, sometimes after a fight) */
-    int rel = random_free_relic(r);
+    int locked_ok = kind != RWK_FIGHT && rnd(1, 100) <= 40 + 20 * r->danger;
+    int rel = random_relic_any(r, locked_ok);
     if (rel >= 0 && (kind != RWK_FIGHT || rnd(1, 100) <= 30)) { out[1].type = RW_RELIC; out[1].relic = rel; }
     else { out[1].type = RW_GOLD; out[1].amount = kind == RWK_FIGHT ? 20 : 35; }
     if (kind == RWK_CHEST) { out[2].type = RW_GOLD; out[2].amount = 30; }
@@ -602,6 +686,8 @@ void gain_relic(Run *r, int relic)
 {
     if (relic < 0 || r->relic[relic]) return;
     r->relic[relic] = 1;
+    r->relic_ok[relic] = 1;
+    if (++r->relics_gained >= 3) r->unlock_mask |= 1 << CL_ALCHEMIST;
     for (int i = 0; i < 3; i++) {
         Unit *h = &r->hero[i];
         if (relic == R_RING) { h->maxhp += 4; h->hp += 4; }
@@ -745,6 +831,7 @@ void floor_generate(Run *r)
     r->shop_hero = rnd(0, 2);
     r->shop_skill = random_new_skill(r, r->shop_hero);
     r->shop_relic = random_free_relic(r);
+    r->shop_relic2 = -1;
     memset(r->shop_sold, 0, sizeof(r->shop_sold));
     room_enter(r, 0);
     r->rooms[0].cleared = 1;
@@ -756,6 +843,7 @@ void room_enter(Run *r, int i)
     if (!m->visited) r->explored++;
     m->visited = m->seen = 1;
     r->cur = i;
+    if (m->type == RT_SECRET) r->unlock_mask |= 1 << CL_BONEWRIGHT;
     for (int d = 0; d < 4; d++) { int n = room_neighbour(r, i, d); if (n >= 0) r->rooms[n].seen = 1; }
 }
 
@@ -776,8 +864,8 @@ int fight_gold(Run *r)
 {
     Room *m = &r->rooms[r->cur];
     if (r->override_on) return rnd(8, 14);
-    if (m->type == RT_ELITE) return rnd(28, 36);
-    return rnd(8, 12) + m->dist * 2;
+    int g = m->type == RT_ELITE ? rnd(28, 36) : rnd(8, 12) + m->dist * 2;
+    return g * (100 + 25 * r->danger) / 100;
 }
 
 const char *SHRINE_NAMES[NSHR] = { "THE BLOOD ALTAR", "THE EMBER IDOL", "THE SILENT SAINT", "THE HUNGRY SKULL" };
@@ -788,6 +876,79 @@ const char *SHRINE_TEXT[NSHR] = {
     "FEED IT: GAIN A RELIC, BUT ONE HERO LOSES A QUARTER OF THEIR MAX HEALTH.",
 };
 
+/* ---------- the town ---------- */
+static const int STARTER_RELICS[] = { R_EMBERHEART, R_LENS, R_BELL, R_WHET, R_RING, R_IDOL };
+const int UP_MAX[NUP] = { 2, 2, 2, 2 };
+const int UP_COST[NUP][2] = { { 80, 160 }, { 60, 120 }, { 50, 100 }, { 60, 120 } };
+const int HIRE_COST = 60;
+const char *UNLOCK_HINT[NCLASS] = { "", "", "", "",
+    "UNLOCK: DEFEAT THE BONE WYRM",
+    "UNLOCK: FIND 3 RELICS IN ONE RUN",
+    "UNLOCK: WIN A FIGHT WITHOUT A SCRATCH",
+    "UNLOCK: FIND THE HIDDEN VAULT" };
+
+void profile_default(Profile *p)
+{
+    memset(p, 0, sizeof(*p));
+    for (int c = 0; c < NSTARTCLASS; c++) p->unlocked[c] = p->hired[c] = 1;
+    for (unsigned i = 0; i < sizeof(STARTER_RELICS) / sizeof(int); i++) p->relic_found[STARTER_RELICS[i]] = 1;
+}
+
+/* the town's upgrades and the danger level shape the run */
+void run_apply_profile(Run *r, const Profile *p)
+{
+    for (int i = 0; i < NRELIC; i++) r->relic_ok[i] = p->relic_found[i];
+    r->danger = p->danger;
+    r->carto = p->up[UP_CARTO];
+    r->market = p->up[UP_MARKET];
+    for (int h = 0; h < 3; h++) {
+        Unit *u = &r->hero[h];
+        u->maxhp += 4 * p->up[UP_CHAPEL]; u->hp = u->maxhp;
+        for (int k = 0; k < p->up[UP_FORGE] && k < 2; k++) u->up[k] = 1;
+    }
+    /* re-stock the merchant from the right pool */
+    r->shop_relic = random_free_relic(r);
+    r->shop_relic2 = -1;
+    if (r->market >= 2) { for (int t = 0; t < 10 && (r->shop_relic2 < 0 || r->shop_relic2 == r->shop_relic); t++) r->shop_relic2 = random_free_relic(r); if (r->shop_relic2 == r->shop_relic) r->shop_relic2 = -1; }
+    if (r->carto >= 1)
+        for (int i = 0; i < r->nrooms; i++) {
+            int t = r->rooms[i].type;
+            if (t == RT_TREASURE || t == RT_SHRINE || t == RT_CAMPFIRE || t == RT_MERCHANT || t == RT_BOSS) r->rooms[i].seen = 1;
+        }
+}
+
+int shop_price(const Run *r, int item)
+{
+    static const int BASE[4] = { 40, 60, 20, 60 };
+    int p = BASE[item];
+    return r->market >= 1 ? p * 3 / 4 : p;
+}
+
+typedef struct { char magic[4]; int version, size; } ProfHead;
+
+int profile_save(const Profile *p, const char *path)
+{
+    char tmp[256]; snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return 0;
+    ProfHead h = { { 'B', 'A', 'E', 'P' }, 1, (int)sizeof(Profile) };
+    int ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(p, sizeof(Profile), 1, f) == 1;
+    ok = (fclose(f) == 0) && ok;
+    if (!ok) { remove(tmp); return 0; }
+    return rename(tmp, path) == 0;
+}
+
+int profile_load(Profile *p, const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    ProfHead h;
+    int ok = fread(&h, sizeof(h), 1, f) == 1 && !memcmp(h.magic, "BAEP", 4) && h.version == 1 && h.size == (int)sizeof(Profile);
+    if (ok) ok = fread(p, sizeof(Profile), 1, f) == 1;
+    fclose(f);
+    return ok;
+}
+
 /* ---------- saving ---------- */
 typedef struct { char magic[4]; int version, size; } SaveHead;
 
@@ -796,7 +957,7 @@ int run_save(const Run *r, const char *path)
     char tmp[256]; snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
     if (!f) return 0;
-    SaveHead h = { { 'B', 'A', 'E', '1' }, 2, (int)sizeof(Run) };
+    SaveHead h = { { 'B', 'A', 'E', '1' }, 3, (int)sizeof(Run) };
     int ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(r, sizeof(Run), 1, f) == 1;
     ok = (fclose(f) == 0) && ok;
     if (!ok) { remove(tmp); return 0; }
@@ -808,7 +969,7 @@ int run_load(Run *r, const char *path)
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     SaveHead h;
-    int ok = fread(&h, sizeof(h), 1, f) == 1 && !memcmp(h.magic, "BAE1", 4) && h.version == 2 && h.size == (int)sizeof(Run);
+    int ok = fread(&h, sizeof(h), 1, f) == 1 && !memcmp(h.magic, "BAE1", 4) && h.version == 3 && h.size == (int)sizeof(Run);
     if (ok) ok = fread(r, sizeof(Run), 1, f) == 1;
     fclose(f);
     return ok;

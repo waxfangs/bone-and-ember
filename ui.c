@@ -10,8 +10,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-enum { S_TITLE, S_PARTY, S_MAP, S_BATTLE, S_REWARD, S_PICK, S_SCENE, S_END };
+enum { S_TITLE, S_PARTY, S_MAP, S_BATTLE, S_REWARD, S_PICK, S_SCENE, S_END, S_TOWN };
 #define SAVE_FILE "save.dat"
+#define PROFILE_FILE "profile.dat"
+static Profile prof;
+static const Col GOLDC = { 255, 196, 96 };
 enum { BS_INTRO, BS_NEXT, BS_TICK, BS_WAIT, BS_CHOOSE, BS_TARGET, BS_MONPRE, BS_ACT, BS_WON, BS_LOST };
 
 #define BY 290.f
@@ -47,7 +50,7 @@ static float sel_hold = -1;
 static int sel_combo;
 
 /* ---------- particles and floating numbers ---------- */
-enum { P_EMBER, P_DUST, P_SPARK, P_MOTE, P_FIRE, P_CHEVRON };
+enum { P_EMBER, P_DUST, P_SPARK, P_MOTE, P_FIRE, P_CHEVRON, P_NOTE };
 typedef struct { float x, y, vx, vy, life, max, size; int kind; Col c; } Part;
 #define NPART 600
 static Part parts[NPART]; static int npart;
@@ -85,7 +88,13 @@ static float slot_x(const Unit *u)
 static float uscale(const Unit *u) { return u->big == 1 ? 1.15f : 1.f; }
 static float utop(const Unit *u) { return art_top(u->hero, u->type) * uscale(u); }
 static const char *uname(const Unit *u) { return u->hero ? CLASSES[u->type].name : MONS[u->type].name; }
-static const char *short_name(int cls) { static const char *S[4] = { "KNIGHT", "ROGUE", "PRIEST", "MAGE" }; return S[cls]; }
+static const char *short_name(int cls) { static const char *S[NCLASS] = { "KNIGHT", "ROGUE", "PRIEST", "MAGE", "RANGER", "ALCHEMIST", "BARD", "BONEWRIGHT" }; return S[cls]; }
+/* "KNIGHT 20/32", or "BONEWRIGHT 20" when the long form won't fit */
+static void hp_label(char *s, int n, const Unit *h)
+{
+    snprintf(s, n, "%s %d/%d", short_name(h->type), h->hp, h->maxhp);
+    if (strlen(s) > 13) snprintf(s, n, "%s %d", short_name(h->type), h->hp);
+}
 
 static void go(int s)
 {
@@ -150,7 +159,9 @@ static void process_events(void)
             break;
         case EV_COND:
             if (e->value == C_WARD) { floater(x, y, "WARD", BONE, 2, d); sfx(SFX_WARD); }
+            else if (e->value == C_KINDLE && e->flag == 2) { floater(x, y, "AGAIN!", WARM, 2, d); sfx(SFX_SONG); }
             else if (e->value == C_KINDLE) { floater(x, y, "+50%", acc, 2, d); sfx(SFX_BUFF); }
+            else if (e->value == C_TAUNT && e->flag == 1) { floater(x, y, "SNARE SET", acc, 2, d); sfx(SFX_KNIFE); }
             else if (e->value == C_TAUNT) { floater(x, y, "TAUNT", BONE, 2, d); sfx(SFX_BUFF); }
             else floater(x, y - 14, COND_NAMES[e->value], acc, 2, d + 0.12f);
             break;
@@ -208,6 +219,8 @@ static void start_action(int actor, int skill, int target)
     case FX_SLASH: case FX_STAB: case FX_BITE: impact_t = 0.2f; sfx(SFX_SLASH); break;
     case FX_BOLT: impact_t = 0.34f; sfx(SFX_FIRE); break;
     case FX_KNIVES: impact_t = 0.3f; sfx(SFX_KNIFE); break;
+    case FX_ARROW: impact_t = 0.26f; sfx(SFX_KNIFE); break;
+    case FX_SONG: impact_t = 0.3f; sfx(SFX_SONG); break;
     case FX_HOLY: impact_t = 0.3f; sfx(SFX_HOLY); break;
     case FX_BLAST: case FX_BREATH: impact_t = 0.32f; sfx(SFX_FIRE); break;
     case FX_SWEEP: impact_t = 0.26f; sfx(SFX_SLASH); break;
@@ -516,6 +529,7 @@ static void draw_parts(float dt)
         case P_MOTE: g_glow(p->x, p->y, 4, p->c, f * 0.8f); break;
         case P_FIRE: p->vx *= 0.97f; g_glow(p->x, p->y, p->size * 2.5f * (0.5f + f), p->c, f); break;
         case P_CHEVRON: g_line(p->x - 3, p->y + 2, p->x, p->y, 1.2f, p->c, f); g_line(p->x, p->y, p->x + 3, p->y + 2, 1.2f, p->c, f); break;
+        case P_NOTE: p->vy += 20 * dt; g_disc(p->x, p->y, 2, p->c, f); g_line(p->x + 1.8f, p->y, p->x + 1.8f, p->y - 7, 1, p->c, f); g_line(p->x + 1.8f, p->y - 7, p->x + 4.5f, p->y - 5, 1, p->c, f); break;
         }
         i++;
     }
@@ -561,6 +575,35 @@ static void draw_action_fx(void)
             g_glow(x, y, 16, acc, 0.6f);
             g_glow(x, y, 4, WARM, 1);
             spawn(P_FIRE, x, y, (frand() - .5f) * 20, -10, 0.3f, 1.4f, acc);
+        }
+        break;
+    case FX_ARROW:
+        if (p < 1) {
+            int L[4], n = 0;
+            if (tg >= 0) L[n++] = tg;
+            else for (int i = FIRST_MON; i < NU && n < 4; i++) if (b->u[i].alive) L[n++] = i;
+            for (int k = 0; k < n; k++) {
+                Unit *t = &b->u[L[k]];
+                float ex = t->x, ey = BY - utop(t) * 0.5f;
+                float x = sx + (ex - sx) * p, y = sy + (ey - sy) * p - sinf(p * 3.14f) * 14;
+                float dx = ex - sx, dy = ey - sy - cosf(p * 3.14f) * 14 * 3.14f, l = sqrtf(dx * dx + dy * dy) + 1e-3f;
+                g_line(x - dx / l * 10, y - dy / l * 10, x, y, 1.4f, BONE, 1);
+                g_line(x - dx / l * 10, y - dy / l * 10, x - dx / l * 13 - dy / l * 3, y - dy / l * 13 + dx / l * 3, 1, BONE, 1);
+                g_glow(x, y, 4, acc, 0.8f);
+            }
+        }
+        break;
+    case FX_SONG:
+        if (st_t < impact_t + 0.2f && frand() < 0.6f) {
+            float nx = sx + (frand() - .5f) * 20;
+            spawn(P_NOTE, nx, sy, (tx - sx) * 0.8f + (frand() - .5f) * 30, -30 - frand() * 30, 0.8f, 1.6f, acc);
+        }
+        if (st_t > impact_t && st_t < impact_t + 0.4f) {
+            float f = (st_t - impact_t) / 0.4f;
+            int L[4], n = 0;
+            if (tg >= 0) L[n++] = tg;
+            else for (int i = (a->hero && act_actor < FIRST_MON && SKILLS[act_skill].target == T_PARTY ? 0 : FIRST_MON); i < (SKILLS[act_skill].target == T_PARTY ? FIRST_MON : NU) && n < 4; i++) if (b->u[i].alive) L[n++] = i;
+            for (int k = 0; k < n; k++) { Unit *t = &b->u[L[k]]; g_ring(t->x, BY - utop(t) * 0.5f, 16 + f * 18, 20 + f * 22, 1.2f, acc, 1 - f); }
         }
         break;
     case FX_KNIVES:
@@ -644,7 +687,8 @@ static void turn_strip(void)
         Unit *u = &b->u[L[i]];
         int cur = L[i] == b->actor && i == 0 && bst != BS_INTRO && bst != BS_NEXT;
         Col c = u->hero ? BONE : acc;
-        char s[2] = { uname(u)[0], 0 };
+        static const char HL[NCLASS] = { 'K', 'R', 'P', 'M', 'N', 'A', 'B', 'W' };
+        char s[2] = { u->hero ? HL[u->type] : uname(u)[0], 0 };
         if (cur) { g_rect(x, y, 20, 20, c, 1); g_text_c(s, x + 10, y + 3, 2, INK, 1); }
         else { g_frame(x, y, 20, 20, c, 0.8f); g_text_c(s, x + 10, y + 3, 2, c, 0.9f); }
         x += 24;
@@ -830,7 +874,7 @@ static void draw_title(float dt)
     g_text_c("AND EMBER", SW / 2, 116, 4, acc, 1);
     g_glow(SW / 2, 132, 120, acc, 0.12f);
     if (has_save) {
-        static const char *O[2] = { "CONTINUE", "NEW DESCENT" };
+        static const char *O[2] = { "CONTINUE", "LANTERN HILL" };
         for (int i = 0; i < 2; i++) {
             int y = 316 + i * 24;
             if (i == title_sel) tri_marker(SW / 2 - g_text_w(O[i], 2) / 2 - 14, y + 11, acc, 1);
@@ -840,8 +884,191 @@ static void draw_title(float dt)
         float p = 0.55f + 0.45f * sinf(T * 3);
         g_text_c("PRESS A TO BEGIN", SW / 2, 328, 2, BONE, p);
     }
-    g_text_c("PROTOTYPE 2 - FLOOR I", SW / 2, 366, 1 + 1, DIMBONE, 0.7f);
+    g_text_c("PROTOTYPE 3", SW / 2, 366, 2, DIMBONE, 0.7f);
 }
+
+/* ------------------------------------------------------------------ */
+/* Lantern Hill                                                        */
+/* ------------------------------------------------------------------ */
+static uint32_t townbuf[SW * SH];
+static int town_ready, town_sel = 5, barracks_on, bar_sel;
+static char banner1[48], banner2[64]; static float banner_t;
+static int start_unlocked[NCLASS];
+static int end_banked, end_danger_before, end_abandoned, end_won_flag;
+
+static const char *TOWN_NAME[6] = { "THE BARRACKS", "THE FORGE", "THE CHAPEL", "THE CARTOGRAPHER", "THE MARKET", "THE CRYPT GATE" };
+static const int TOWN_UP[6] = { -1, UP_FORGE, UP_CHAPEL, UP_CARTO, UP_MARKET, -1 };
+static const char *UP_TEXT[NUP][3] = {
+    { "HEROES START A RUN WITH THEIR FIRST SKILL SHARPENED.", "HEROES START WITH THEIR FIRST TWO SKILLS SHARPENED.", "EVERY HERO STARTS WITH TWO SHARPENED SKILLS." },
+    { "EVERY HERO STARTS WITH 4 MORE HEALTH.", "EVERY HERO STARTS WITH 8 MORE HEALTH.", "EVERY HERO STARTS WITH 8 MORE HEALTH." },
+    { "THE SPECIAL ROOMS SHOW ON THE MAP FROM THE START.", "THE MAP ALSO MARKS THE WALLS THAT HIDE THE VAULT.", "SPECIAL ROOMS SHOWN, THE VAULT'S WALLS MARKED." },
+    { "THE MERCHANT'S PRICES DROP BY A QUARTER.", "THE MERCHANT ALSO STOCKS A SECOND RELIC.", "LOWER PRICES AND A SECOND RELIC." },
+};
+
+static void banner(const char *a, const char *b) { snprintf(banner1, sizeof(banner1), "%s", a); snprintf(banner2, sizeof(banner2), "%s", b); banner_t = 3.2f; }
+
+static void profile_store(void) { profile_save(&prof, PROFILE_FILE); }
+
+/* things found during a run are remembered by the town straight away */
+static void sync_unlocks(void)
+{
+    int changed = 0;
+    for (int c = NSTARTCLASS; c < NCLASS; c++)
+        if ((run.unlock_mask >> c & 1) && !prof.unlocked[c]) {
+            prof.unlocked[c] = 1; changed = 1;
+            char b[64]; snprintf(b, sizeof(b), "THE %s - HIRE AT THE BARRACKS", CLASSES[c].name);
+            banner("NEW HERO UNLOCKED", b);
+            sfx(SFX_WIN);
+        }
+    for (int i = 0; i < NRELIC; i++) if (run.relic[i] && !prof.relic_found[i]) { prof.relic_found[i] = 1; changed = 1; }
+    if (changed) profile_store();
+}
+
+static void finish_run(int won, int abandoned)
+{
+    sync_unlocks();
+    end_won_flag = won; end_abandoned = abandoned;
+    end_danger_before = prof.danger;
+    end_banked = won ? run.gold : run.gold / 2;
+    prof.gold += end_banked;
+    if (won) { prof.wins++; prof.danger = 0; }
+    else { prof.falls++; if (prof.danger < 3) prof.danger++; }
+    profile_store();
+    remove(SAVE_FILE); has_save = 0;
+    go(S_END);
+}
+
+static void draw_banner(void)
+{
+    if (banner_t <= 0) return;
+    float a = fminf(1, banner_t * 2) * fminf(1, (3.2f - banner_t) * 4 + 0.2f);
+    g_rect(0, 140, SW, 70, INK, 0.85f * a);
+    g_rect(0, 140, SW, 1, GOLDC, a); g_rect(0, 209, SW, 1, GOLDC, a);
+    g_text_c(banner1, SW / 2, 150, 3, GOLDC, a);
+    g_text_c(banner2, SW / 2, 184, 2, BONE, a);
+}
+
+static int upgrade_cost(int up) { int l = prof.up[up]; return l < UP_MAX[up] ? UP_COST[up][l] : -1; }
+
+static void draw_town(float dt)
+{
+    if (!town_ready) { art_town_background(townbuf); town_ready = 1; }
+    memcpy(fb, townbuf, sizeof(townbuf));
+    art_town_lights(T, GOLDC, acc);
+    if (frand() < dt * 5) spawn(P_EMBER, TOWN_X[5] + (frand() - .5f) * 40, 250, (frand() - .5f) * 8, -14 - frand() * 14, 3, 1, acc);
+    if (frand() < dt * 2) spawn(P_MOTE, frand() * SW, 200 + frand() * 50, (frand() - .5f) * 8, -4, 3, 1, GOLDC);
+    draw_parts(dt);
+    g_text("LANTERN HILL", 8, 6, 2, GOLDC, 1);
+    char s[96]; snprintf(s, sizeof(s), "GOLD %d", prof.gold);
+    g_text_r(s, SW - 8, 6, 2, BONE, 1);
+    if (prof.danger) { snprintf(s, sizeof(s), "THE CRYPT HAS CHANGED: DANGER %d", prof.danger); g_text_c(s, SW / 2, 28, 2, acc, 0.85f); }
+    /* upgrade pips and the lantern over the chosen building */
+    for (int i = 0; i < 6; i++) {
+        float x = TOWN_X[i];
+        if (TOWN_UP[i] >= 0) {
+            int up = TOWN_UP[i];
+            for (int k = 0; k < UP_MAX[up]; k++) {
+                int px = (int)x - UP_MAX[up] * 6 + k * 12 + 2;
+                if (k < prof.up[up]) g_rect(px, 108, 8, 8, GOLDC, 1); else g_frame(px, 108, 8, 8, DIMBONE, 1);
+            }
+        }
+        if (i == 0) { int n = 0; for (int c = NSTARTCLASS; c < NCLASS; c++) n += prof.hired[c]; snprintf(s, sizeof(s), "%d/4", n); g_text_c(s, (int)x, 106, 1 + 1, DIMBONE, 1); }
+    }
+    if (!barracks_on) {
+        float x = TOWN_X[town_sel];
+        tri_marker(x, 92, GOLDC, 1);
+        g_glow(x, 230, 50, GOLDC, 0.08f);
+    }
+    /* the panel */
+    g_rect(0, 274, SW, 1, col(120, 114, 100), 1);
+    if (barracks_on) {
+        g_rect(0, 0, SW, 274, INK, 0.9f);
+        g_text_c("THE BARRACKS", SW / 2, 40, 2, GOLDC, 1);
+        for (int k = 0; k < 4; k++) {
+            int c = NSTARTCLASS + k;
+            float x = 92 + k * 110.f;
+            if (prof.unlocked[c]) { g_alpha = k == bar_sel ? 1 : 0.6f; art_hero(c, x, 218, T + k, sinf(T * 1.3f + k) * 0.02f, 1); g_alpha = 1; }
+            else { g_alpha = 0.18f; FIG = DIMBONE; art_hero(c, x, 218, 0, 0, 1); FIG = BONE; g_alpha = 1; g_text_c("?", (int)x, 160, 3, DIMBONE, 1); }
+            if (k == bar_sel) tri_marker(x, 218 - art_top(1, c) - 14, GOLDC, 1);
+            const char *st = prof.hired[c] ? "HIRED" : prof.unlocked[c] ? "60 GOLD" : "LOCKED";
+            g_text_c(st, (int)x, 232, 2, prof.hired[c] ? BONE : prof.unlocked[c] ? GOLDC : DIMBONE, 1);
+        }
+        int c = NSTARTCLASS + bar_sel;
+        if (prof.unlocked[c]) {
+            snprintf(s, sizeof(s), "%s - %s", CLASSES[c].name, CLASSES[c].role); g_text(s, 8, 282, 2, BONE, 1);
+            char sk[64] = "";
+            for (int k = 0; k < 4; k++) { strncat(sk, SKILLS[CLASSES[c].start[k]].name, sizeof(sk) - strlen(sk) - 1); if (k < 3) strncat(sk, "  ", sizeof(sk) - strlen(sk) - 1); }
+            g_text(sk, 8, 302, 2, acc, 1);
+            snprintf(s, sizeof(s), "HEALTH %d  SPEED %d", CLASSES[c].hp, CLASSES[c].spd); g_text(s, 8, 320, 2, MID, 1);
+        } else {
+            g_text("A HERO YOU HAVEN'T MET YET", 8, 282, 2, BONE, 1);
+            g_text(UNLOCK_HINT[c], 8, 302, 2, acc, 1);
+        }
+        const char *hint = prof.hired[c] ? "B: BACK" : prof.unlocked[c] ? (prof.gold >= HIRE_COST ? "A: HIRE FOR 60 GOLD   B: BACK" : "NEED 60 GOLD   B: BACK") : "B: BACK";
+        if (msg_t > 0) g_text(msg, 8, 342, 2, acc, 1);
+        g_text(hint, 8, 362, 2, DIMBONE, 1);
+        return;
+    }
+    g_text(TOWN_NAME[town_sel], 8, 282, 2, GOLDC, 1);
+    const char *hint = "LEFT/RIGHT: WALK   A: ENTER";
+    char act[64] = "";
+    if (town_sel == 0) {
+        wrap_text("HIRE THE HEROES YOU'VE UNLOCKED. EACH ONE JOINS YOUR CHOICES AT THE CRYPT GATE.", 8, 302, 41, 2, BONE, 1, 18);
+    } else if (town_sel == 5) {
+        wrap_text("CHOOSE THREE HEROES AND DESCEND INTO THE EMBER CRYPT.", 8, 302, 41, 2, BONE, 1, 18);
+        snprintf(act, sizeof(act), "RUNS %d   WINS %d", prof.runs, prof.wins);
+        hint = "A: CHOOSE YOUR PARTY";
+    } else {
+        int up = TOWN_UP[town_sel], l = prof.up[up], cost = upgrade_cost(up);
+        if (l < UP_MAX[up]) {
+            snprintf(s, sizeof(s), "NEXT: %s", UP_TEXT[up][l]);
+            wrap_text(s, 8, 302, 41, 2, BONE, 1, 18);
+            snprintf(act, sizeof(act), "LEVEL %d OF %d", l, UP_MAX[up]);
+            static char hb[48]; snprintf(hb, sizeof(hb), prof.gold >= cost ? "A: UPGRADE FOR %d GOLD" : "NEED %d GOLD", cost); hint = hb;
+        } else {
+            wrap_text(UP_TEXT[up][2], 8, 302, 41, 2, BONE, 1, 18);
+            snprintf(act, sizeof(act), "FULLY UPGRADED");
+            hint = "LEFT/RIGHT: WALK";
+        }
+    }
+    if (msg_t > 0) g_text(msg, 8, 342, 2, acc, 1);
+    else if (act[0]) g_text(act, 8, 342, 2, MID, 1);
+    g_text(hint, 8, 362, 2, DIMBONE, 1);
+}
+
+static void town_press(int b)
+{
+    if (barracks_on) {
+        int c = NSTARTCLASS + bar_sel;
+        if (b == B_LEFT || b == B_UP) { bar_sel = (bar_sel + 3) % 4; sfx(SFX_TICK); }
+        else if (b == B_RIGHT || b == B_DOWN) { bar_sel = (bar_sel + 1) % 4; sfx(SFX_TICK); }
+        else if (b == B_B) { barracks_on = 0; sfx(SFX_BACK); }
+        else if (b == B_A) {
+            if (prof.unlocked[c] && !prof.hired[c] && prof.gold >= HIRE_COST) {
+                prof.gold -= HIRE_COST; prof.hired[c] = 1; profile_store(); sfx(SFX_COIN);
+                char t[48]; snprintf(t, sizeof(t), "THE %s JOINS YOU", CLASSES[c].name); say(t);
+            } else if (prof.unlocked[c] && !prof.hired[c]) { say("NOT ENOUGH GOLD"); sfx(SFX_BACK); }
+            else sfx(SFX_BACK);
+        }
+        return;
+    }
+    if (b == B_LEFT) { town_sel = (town_sel + 5) % 6; sfx(SFX_STEP); msg_t = 0; }
+    else if (b == B_RIGHT) { town_sel = (town_sel + 1) % 6; sfx(SFX_STEP); msg_t = 0; }
+    else if (b == B_A) {
+        if (town_sel == 0) { barracks_on = 1; bar_sel = 0; sfx(SFX_CONFIRM); }
+        else if (town_sel == 5) { sfx(SFX_CONFIRM); npicked = 0; ps_cursor = 0; go(S_PARTY); }
+        else {
+            int up = TOWN_UP[town_sel], cost = upgrade_cost(up);
+            if (cost < 0) { sfx(SFX_BACK); return; }
+            if (prof.gold < cost) { say("NOT ENOUGH GOLD"); sfx(SFX_BACK); return; }
+            prof.gold -= cost; prof.up[up]++; profile_store(); sfx(SFX_COIN);
+            say("UPGRADED");
+        }
+    }
+}
+
+/* the heroes you can take into the crypt */
+static int avail_list(int *out) { int n = 0; for (int c = 0; c < NCLASS; c++) if (prof.hired[c]) out[n++] = c; return n; }
 
 /* ------------------------------------------------------------------ */
 /* party select                                                        */
@@ -859,29 +1086,34 @@ static void draw_party(float dt)
     }
     draw_parts(dt);
     g_text_c("CHOOSE THREE HEROES", SW / 2, 8, 2, acc, 1);
-    for (int c = 0; c < 4; c++) {
-        float x = 92 + c * 110.f;
+    int L[NCLASS], n = avail_list(L);
+    if (ps_cursor >= n) ps_cursor = 0;
+    float sp = n <= 4 ? 110.f : 470.f / n, sc = n <= 5 ? 1.f : 0.86f;
+    for (int i = 0; i < n; i++) {
+        int c = L[i];
+        float x = SW / 2.f - (n - 1) * sp / 2 + i * sp;
         int p = is_picked(c);
-        g_alpha = p || c == ps_cursor ? 1 : 0.55f;
-        art_hero(c, x, 270, T + c, sinf(T * 1.3f + c) * 0.02f, 1);
+        g_alpha = p || i == ps_cursor ? 1 : 0.5f;
+        art_hero(c, x, 270, T + i, sinf(T * 1.3f + i) * 0.02f, sc);
         g_alpha = 1;
-        if (c == ps_cursor) tri_marker(x, 270 - art_top(1, c) - 18, acc, 1);
+        if (i == ps_cursor) tri_marker(x, 270 - art_top(1, c) * sc - 16, acc, 1);
         if (p) {
             static const char *POS[3] = { "1 FRONT", "2 MIDDLE", "3 BACK" };
-            g_text_c(POS[p - 1], (int)x, 282, 2, acc, 1);
+            static const char *NUM[3] = { "1", "2", "3" };
+            g_text_c(n <= 4 ? POS[p - 1] : NUM[p - 1], (int)x, 280, 2, acc, 1);
         }
     }
-    const ClassDef *cd = &CLASSES[ps_cursor];
+    const ClassDef *cd = &CLASSES[L[ps_cursor]];
     g_rect(0, PANEL_Y - 18, SW, 1, col(120, 114, 100), 1);
     char t[64]; snprintf(t, sizeof(t), "%s - %s", cd->name, cd->role);
     g_text(t, 10, 310, 2, BONE, 1);
-    snprintf(t, sizeof(t), "HEALTH %d  SPEED %d", cd->hp, cd->spd);
+    snprintf(t, sizeof(t), "HEALTH %d  SPEED %d", cd->hp + 4 * prof.up[UP_CHAPEL], cd->spd);
     g_text(t, 10, 328, 2, MID, 1);
     char sk[64] = "";
-    for (int k = 0; k < 4; k++) { strncat(sk, SKILLS[cd->start[k]].name, sizeof(sk) - strlen(sk) - 1); if (k < 3) strncat(sk, "  ", sizeof(sk) - strlen(sk) - 1); }
+    for (int k = 0; k < 4; k++) { strncat(sk, SKILLS[cd->start[k]].name, sizeof(sk) - strlen(sk) - 1); if (k < prof.up[UP_FORGE] && k < 2) strncat(sk, "+", sizeof(sk) - strlen(sk) - 1); if (k < 3) strncat(sk, "  ", sizeof(sk) - strlen(sk) - 1); }
     g_text(sk, 10, 346, 2, acc, 1);
     if (npicked == 3) g_text("START OR A: DESCEND", 10, 366, 2, BONE, 0.6f + 0.4f * sinf(T * 4));
-    else g_text("A: CHOOSE   B: UNDO", 10, 366, 2, DIMBONE, 1);
+    else g_text(n > 4 ? "A: CHOOSE  B: UNDO  1 IS THE FRONT" : "A: CHOOSE   B: UNDO", 10, 366, 2, DIMBONE, 1);
 }
 
 /* ------------------------------------------------------------------ */
@@ -989,6 +1221,17 @@ static void draw_map(float dt)
             else g_text_c("?", (int)room_cx(m->x), (int)room_cy(m->y) - 7, 2, DIMBONE, 1);
         }
     }
+    /* the cartographer marks the walls that hide the vault */
+    if (run.carto >= 2 && !run.secret_found)
+        for (int i = 0; i < run.nrooms; i++) {
+            Room *m = &run.rooms[i];
+            if (m->type != RT_SECRET) continue;
+            static const int DX4[4] = { 0, 0, -1, 1 }, DY4[4] = { -1, 1, 0, 0 };
+            for (int d = 0; d < 4; d++) {
+                int n = room_at(&run, m->x + DX4[d], m->y + DY4[d]);
+                if (n >= 0 && run.rooms[n].seen && !run.rooms[n].searched) { float tw = 0.6f + 0.4f * sinf(T * 5 + n); g_glow(room_cx(run.rooms[n].x) + 18, room_cy(run.rooms[n].y) - 10, 5, GOLDC, tw); g_text("X", (int)room_cx(run.rooms[n].x) + 14, (int)room_cy(run.rooms[n].y) - 14, 1, GOLDC, tw); }
+            }
+        }
     /* the party */
     Room *c = &run.rooms[run.cur];
     float tx = room_cx(c->x), ty = room_cy(c->y);
@@ -1012,13 +1255,14 @@ static void draw_map(float dt)
     g_text(room_name(c), 8, 278, 2, BONE, 1);
     for (int i = 0; i < 3; i++) {
         Unit *h = &run.hero[i];
-        snprintf(s, sizeof(s), "%s %d/%d", short_name(h->type), h->hp, h->maxhp);
+        hp_label(s, sizeof(s), h);
         int x = 8 + i * 168;
         g_text(s, x, 300, 2, h->hp * 3 < h->maxhp ? acc : BONE, 1);
         g_rect(x, 318, 150, 3, col(60, 56, 50), 1);
         g_rect(x, 318, 150 * h->hp / (h->maxhp ? h->maxhp : 1), 3, BONE, 1);
     }
     if (msg_t > 0) g_text(msg, 8, 330, 2, acc, fminf(1, msg_t * 2));
+    else if (run.danger > 0) { snprintf(s, sizeof(s), "THE CRYPT HAS CHANGED: DANGER %d", run.danger); g_text(s, 8, 330, 2, acc, 0.75f); }
     const char *hint = c->searched ? "D-PAD: MOVE      START: MENU" : "D-PAD: MOVE   X: SEARCH   START: MENU";
     if (c->type == RT_MERCHANT || ((c->type == RT_SHRINE || c->type == RT_EVENT || c->type == RT_TREASURE) && !c->cleared))
         hint = c->searched ? "D-PAD: MOVE   A: ENTER   START: MENU" : "D-PAD: MOVE  A: ENTER  X: SEARCH";
@@ -1177,16 +1421,23 @@ static void merchant_build(void)
     snprintf(sc.text, sizeof(sc.text), "A HOODED MERCHANT SPREADS HIS WARES ON A TABLE OF BONES. \"COIN FIRST.\"");
     char l[40], d[96];
     if (run.shop_skill >= 0 && !run.shop_sold[0]) {
-        snprintf(l, sizeof(l), "%s (%s)  40", SKILLS[run.shop_skill].name, short_name(run.cls[run.shop_hero]));
+        snprintf(l, sizeof(l), "%s (%s)  %d", SKILLS[run.shop_skill].name, short_name(run.cls[run.shop_hero]), shop_price(&run, 0));
         snprintf(d, sizeof(d), "%s", SKILLS[run.shop_skill].desc);
-        opt_add(l, d, run.gold >= 40, 1);
+        opt_add(l, d, run.gold >= shop_price(&run, 0), 1);
     } else opt_add("SOLD", NULL, 0, 1);
     if (run.shop_relic >= 0 && !run.shop_sold[1] && !run.relic[run.shop_relic]) {
-        snprintf(l, sizeof(l), "%s  60", RELICS[run.shop_relic].name);
+        snprintf(l, sizeof(l), "%s  %d", RELICS[run.shop_relic].name, shop_price(&run, 1));
         snprintf(d, sizeof(d), "%s", RELICS[run.shop_relic].desc);
-        opt_add(l, d, run.gold >= 60, 2);
+        opt_add(l, d, run.gold >= shop_price(&run, 1), 2);
     } else opt_add("SOLD", NULL, 0, 2);
-    if (!run.shop_sold[2]) opt_add("HEALING DRAUGHT  20", "EVERY HERO HEALS 30%", run.gold >= 20, 3);
+    if (run.shop_relic2 >= 0) {
+        if (!run.shop_sold[3] && !run.relic[run.shop_relic2]) {
+            snprintf(l, sizeof(l), "%s  %d", RELICS[run.shop_relic2].name, shop_price(&run, 3));
+            snprintf(d, sizeof(d), "%s", RELICS[run.shop_relic2].desc);
+            opt_add(l, d, run.gold >= shop_price(&run, 3), 4);
+        } else opt_add("SOLD", NULL, 0, 4);
+    }
+    if (!run.shop_sold[2]) { snprintf(l, sizeof(l), "HEALING DRAUGHT  %d", shop_price(&run, 2)); opt_add(l, "EVERY HERO HEALS 30%", run.gold >= shop_price(&run, 2), 3); }
     else opt_add("SOLD", NULL, 0, 3);
     opt_add("LEAVE", NULL, 1, OP_LEAVE);
     sc.sel = keep < sc.nopt ? keep : 0;
@@ -1244,9 +1495,10 @@ static void scene_choose(int id)
         } else if (id >= 10 && id < 13) { sfx(SFX_CONFIRM); open_pick(PICK_UPGRADE, id - 10, -1, 0, AFTER_MAP); }
         return;
     case RT_MERCHANT:
-        if (id == 1 && run.gold >= 40) { run.gold -= 40; run.shop_sold[0] = 1; sfx(SFX_REWARD); open_pick(PICK_REPLACE, run.shop_hero, run.shop_skill, 0, AFTER_SCENE); return; }
-        if (id == 2 && run.gold >= 60) { run.gold -= 60; run.shop_sold[1] = 1; gain_relic(&run, run.shop_relic); sfx(SFX_REWARD); }
-        if (id == 3 && run.gold >= 20) { run.gold -= 20; run.shop_sold[2] = 1; heal_party(&run, 30); sfx(SFX_HEAL); }
+        if (id == 1 && run.gold >= shop_price(&run, 0)) { run.gold -= shop_price(&run, 0); run.shop_sold[0] = 1; sfx(SFX_REWARD); open_pick(PICK_REPLACE, run.shop_hero, run.shop_skill, 0, AFTER_SCENE); return; }
+        if (id == 2 && run.gold >= shop_price(&run, 1)) { run.gold -= shop_price(&run, 1); run.shop_sold[1] = 1; gain_relic(&run, run.shop_relic); sfx(SFX_REWARD); }
+        if (id == 4 && run.gold >= shop_price(&run, 3)) { run.gold -= shop_price(&run, 3); run.shop_sold[3] = 1; gain_relic(&run, run.shop_relic2); sfx(SFX_REWARD); }
+        if (id == 3 && run.gold >= shop_price(&run, 2)) { run.gold -= shop_price(&run, 2); run.shop_sold[2] = 1; heal_party(&run, 30); sfx(SFX_HEAL); }
         merchant_build(); save_now();
         return;
     case RT_EVENT: {
@@ -1429,8 +1681,9 @@ static void draw_scene(float dt)
     else snprintf(txt, sizeof(txt), "%s", sc.text);
     wrap_text(txt, 8, 34, 41, 2, BONE, 1, 18);
     g_rect(0, 294, SW, 1, col(120, 114, 100), 1);
+    int step = sc.nopt > 4 ? 16 : 18;
     for (int i = 0; i < sc.nopt; i++) {
-        int y = 300 + i * 18;
+        int y = 300 + i * step;
         Opt *o = &sc.opt[i];
         if (i == sc.sel) { g_rect(0, y - 2, SW, 17, acc, 0.12f); tri_marker(12, y + 10, acc, 1); }
         g_text(o->label, 26, y, 2, !o->enabled ? DIMBONE : i == sc.sel ? BONE : MID, 1);
@@ -1503,7 +1756,7 @@ static void draw_reward(float dt)
     char s[48];
     for (int i = 0; i < 3; i++) {
         Unit *h = &run.hero[i];
-        snprintf(s, sizeof(s), "%s %d/%d", short_name(h->type), h->hp, h->maxhp);
+        hp_label(s, sizeof(s), h);
         int x = 8 + i * 168;
         g_text(s, x, 278, 2, h->hp * 2 < h->maxhp ? acc : BONE, 1);
         g_rect(x, 296, 156, 3, col(60, 56, 50), 1);
@@ -1553,33 +1806,40 @@ static void draw_pick(float dt)
 /* ------------------------------------------------------------------ */
 /* the end of a run                                                    */
 /* ------------------------------------------------------------------ */
-static int end_won_flag;
 
 static void draw_end(float dt)
 {
     draw_stage(dt, 0);
-    g_rect(0, 0, SW, SH, INK, 0.7f);
+    g_rect(0, 0, SW, SH, INK, 0.72f);
     if (end_won_flag) {
-        g_text_c("THE BONE WYRM FALLS", SW / 2, 70, 3, acc, 1);
-        g_text_c("THE EMBER CRYPT IS CLEAR", SW / 2, 110, 2, BONE, 1);
+        g_text_c("THE BONE WYRM FALLS", SW / 2, 40, 3, acc, 1);
+        g_text_c("THE EMBER CRYPT IS CLEAR", SW / 2, 74, 2, BONE, 1);
+    } else if (end_abandoned) {
+        g_text_c("YOU TURN BACK", SW / 2, 40, 3, acc, 1);
+        g_text_c("HALF YOUR GOLD IS LOST ON THE WAY UP", SW / 2, 74, 2, BONE, 1);
     } else {
-        g_text_c("YOUR PARTY HAS FALLEN", SW / 2, 70, 3, acc, 1);
-        g_text_c("THE CRYPT KEEPS THEIR BONES", SW / 2, 110, 2, BONE, 1);
+        g_text_c("YOUR PARTY HAS FALLEN", SW / 2, 40, 3, acc, 1);
+        g_text_c("HALF THEIR GOLD MAKES IT HOME", SW / 2, 74, 2, BONE, 1);
     }
     char s[64];
-    snprintf(s, sizeof(s), "ROOMS EXPLORED: %d OF %d", run.explored, run.nrooms); g_text_c(s, SW / 2, 156, 2, MID, 1);
-    snprintf(s, sizeof(s), "ENEMIES DEFEATED: %d", run.kills); g_text_c(s, SW / 2, 178, 2, MID, 1);
-    snprintf(s, sizeof(s), "ROUNDS FOUGHT: %d", run.rounds); g_text_c(s, SW / 2, 200, 2, MID, 1);
+    int y = 110;
+    snprintf(s, sizeof(s), "ROOMS EXPLORED: %d OF %d", run.explored, run.nrooms); g_text_c(s, SW / 2, y, 2, MID, 1); y += 20;
+    snprintf(s, sizeof(s), "ENEMIES DEFEATED: %d", run.kills); g_text_c(s, SW / 2, y, 2, MID, 1); y += 20;
     int nr = 0; for (int r = 0; r < NRELIC; r++) nr += run.relic[r];
-    snprintf(s, sizeof(s), "RELICS FOUND: %d   GOLD: %d", nr, run.gold); g_text_c(s, SW / 2, 222, 2, MID, 1);
-    if (run.secret_found) g_text_c("YOU FOUND THE HIDDEN VAULT", SW / 2, 250, 2, acc, 1);
-    g_text_c("A: A NEW DESCENT", SW / 2, 340, 2, BONE, 0.6f + 0.4f * sinf(T * 3));
+    snprintf(s, sizeof(s), "RELICS FOUND: %d", nr); g_text_c(s, SW / 2, y, 2, MID, 1); y += 28;
+    snprintf(s, sizeof(s), "GOLD BROUGHT HOME: %d", end_banked); g_text_c(s, SW / 2, y, 2, GOLDC, 1); y += 24;
+    for (int c = NSTARTCLASS; c < NCLASS; c++)
+        if (prof.unlocked[c] && !start_unlocked[c]) { snprintf(s, sizeof(s), "NEW HERO: THE %s", CLASSES[c].name); g_text_c(s, SW / 2, y, 2, GOLDC, 1); y += 20; }
+    if (prof.danger > end_danger_before) { snprintf(s, sizeof(s), "THE CRYPT CHANGES: DANGER %d", prof.danger); g_text_c(s, SW / 2, y + 6, 2, acc, 1); y += 20; g_text_c("TOUGHER MONSTERS, RICHER TREASURE", SW / 2, y + 6, 2, MID, 1); }
+    else if (end_danger_before > 0 && prof.danger == 0) g_text_c("THE CRYPT SETTLES", SW / 2, y + 6, 2, MID, 1);
+    g_text_c("A: RETURN TO LANTERN HILL", SW / 2, 350, 2, BONE, 0.6f + 0.4f * sinf(T * 3));
 }
 
 static void on_battle_won(void)
 {
     battle_finish(&run);
-    if (in_boss_fight()) { end_won_flag = 1; remove(SAVE_FILE); has_save = 0; go(S_END); return; }
+    if (run.b.hero_hits == 0) run.unlock_mask |= 1 << CL_BARD;
+    if (in_boss_fight()) { run.unlock_mask |= 1 << CL_RANGER; finish_run(1, 0); return; }
     int g = fight_gold(&run) + event_fight_bonus;
     event_fight_bonus = 0;
     run.gold += g;
@@ -1592,9 +1852,7 @@ static void on_battle_won(void)
 
 static void on_battle_lost(void)
 {
-    end_won_flag = 0;
-    remove(SAVE_FILE); has_save = 0;
-    go(S_END);
+    finish_run(0, 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1602,7 +1860,7 @@ static void on_battle_lost(void)
 /* ------------------------------------------------------------------ */
 static void draw_pause(void)
 {
-    static const char *OPT[4] = { "CONTINUE", "SOUND", "ABANDON RUN", "SAVE AND QUIT" };
+    const char *OPT[4] = { "CONTINUE", "SOUND", state == S_TOWN ? "TITLE SCREEN" : "ABANDON RUN", state == S_TOWN ? "QUIT GAME" : "SAVE AND QUIT" };
     g_rect(0, 0, SW, SH, INK, 0.7f);
     g_rect(126, 90, 260, 180, INK, 0.95f);
     g_frame(126, 90, 260, 180, BONE, 1);
@@ -1629,12 +1887,13 @@ static void draw_help(void)
         "L1 / R1   INSPECT ANYONE",
         "",
         "START     PAUSE  -  SELECT+START QUIT",
+        "IN TOWN: LEFT/RIGHT WALK, A ENTER",
     };
     g_rect(0, 0, SW, SH, INK, 0.88f);
     g_text_c("CONTROLS", SW / 2, 22, 3, acc, 1);
     for (int i = 0; i < (int)(sizeof(L) / sizeof(L[0])); i++) {
         int head = i == 0 || i == 4;
-        g_text(L[i], head ? 40 : 52, 66 + i * 26, 2, head ? acc : BONE, 1);
+        g_text(L[i], head ? 40 : 52, 62 + i * 25, 2, head ? acc : BONE, 1);
     }
 }
 
@@ -1705,9 +1964,9 @@ void ui_init(unsigned seed)
     srand(seed);
     rng_seed(seed * 2654435761u + 1);
     state = S_TITLE; fade = 1; fade_to = 0;
-    FILE *f = fopen(SAVE_FILE, "rb");
-    has_save = f != NULL;
-    if (f) fclose(f);
+    static Run probe;
+    has_save = run_load(&probe, SAVE_FILE);
+    if (!profile_load(&prof, PROFILE_FILE)) { profile_default(&prof); profile_store(); }
     title_sel = 0;
 }
 
@@ -1721,7 +1980,7 @@ static void pause_press(int b)
     else if (b == B_A) {
         if (pause_sel == 0) paused = 0;
         else if (pause_sel == 1) { audio_on = !audio_on; sfx(SFX_CONFIRM); }
-        else if (pause_sel == 2) { paused = 0; remove(SAVE_FILE); has_save = 0; npicked = 0; go(S_TITLE); }
+        else if (pause_sel == 2) { paused = 0; if (state == S_TOWN) go(S_TITLE); else finish_run(0, 1); }
         else quit_req = 1;
     }
 }
@@ -1729,6 +1988,9 @@ static void pause_press(int b)
 static void begin_new_run(void)
 {
     run_new(&run, picked);
+    run_apply_profile(&run, &prof);
+    for (int c = 0; c < NCLASS; c++) start_unlocked[c] = prof.unlocked[c];
+    prof.runs++; profile_store();
     save_now();
     moving_to = -1;
     go(S_MAP);
@@ -1737,6 +1999,7 @@ static void begin_new_run(void)
 static void continue_run(void)
 {
     if (!run_load(&run, SAVE_FILE)) { has_save = 0; say("THE SAVE COULDN'T BE READ"); return; }
+    for (int c = 0; c < NCLASS; c++) start_unlocked[c] = prof.unlocked[c];
     moving_to = -1;
     go(S_MAP);
     pending_trigger = 1;
@@ -1752,28 +2015,30 @@ void ui_press(int b)
     if (help_on) return;
     if (pending_state >= 0) return;
     if (paused) { pause_press(b); return; }
-    if (b == B_START && state != S_TITLE && !(state == S_PARTY && npicked == 3) && state != S_END) { paused = 1; pause_sel = 0; sfx(SFX_TICK); return; }
+    if (b == B_START && state != S_TITLE && !(state == S_PARTY && npicked == 3) && state != S_END && state != S_PARTY) { paused = 1; pause_sel = 0; sfx(SFX_TICK); return; }
     switch (state) {
     case S_TITLE:
         if (has_save && (b == B_UP || b == B_DOWN)) { title_sel ^= 1; sfx(SFX_TICK); }
         else if (b == B_A || b == B_START) {
             sfx(SFX_CONFIRM);
             if (has_save && title_sel == 0) continue_run();
-            else { npicked = 0; ps_cursor = 0; go(S_PARTY); }
+            else { town_sel = 5; barracks_on = 0; go(S_TOWN); }
         }
         break;
-    case S_PARTY:
-        if (b == B_LEFT) { ps_cursor = (ps_cursor + 3) % 4; sfx(SFX_TICK); }
-        else if (b == B_RIGHT) { ps_cursor = (ps_cursor + 1) % 4; sfx(SFX_TICK); }
+    case S_PARTY: {
+        int L[NCLASS], n = avail_list(L);
+        if (b == B_LEFT) { ps_cursor = (ps_cursor + n - 1) % n; sfx(SFX_TICK); }
+        else if (b == B_RIGHT) { ps_cursor = (ps_cursor + 1) % n; sfx(SFX_TICK); }
         else if ((b == B_A || b == B_START) && npicked == 3) { sfx(SFX_CONFIRM); begin_new_run(); }
         else if (b == B_A) {
-            int p = is_picked(ps_cursor);
+            int p = is_picked(L[ps_cursor]);
             if (p) { for (int i = p - 1; i < npicked - 1; i++) picked[i] = picked[i + 1]; npicked--; sfx(SFX_BACK); }
-            else if (npicked < 3) { picked[npicked++] = ps_cursor; sfx(SFX_CONFIRM); }
+            else if (npicked < 3) { picked[npicked++] = L[ps_cursor]; sfx(SFX_CONFIRM); }
         }
         else if (b == B_B && npicked > 0) { npicked--; sfx(SFX_BACK); }
-        else if (b == B_B) go(S_TITLE);
-        break;
+        else if (b == B_B) go(S_TOWN);
+        break; }
+    case S_TOWN: town_press(b); break;
     case S_MAP: map_press(b); break;
     case S_BATTLE: battle_press(b); break;
     case S_SCENE:
@@ -1816,7 +2081,7 @@ void ui_press(int b)
         }
         break;
     case S_END:
-        if (b == B_A) { npicked = 0; go(S_PARTY); }
+        if (b == B_A) { town_sel = 5; barracks_on = 0; go(S_TOWN); }
         break;
     }
 }
@@ -1844,6 +2109,8 @@ void ui_update(float dt)
     } else if (fade_to < fade) fade = fmaxf(fade_to, fade - dt * 3);
     if (shake > 0) shake = fmaxf(0, shake - dt * 1.6f);
     if (msg_t > 0 && state != S_BATTLE) msg_t -= dt;
+    if (banner_t > 0) banner_t -= dt;
+    if (state == S_MAP || state == S_BATTLE || state == S_REWARD || state == S_SCENE || state == S_PICK) sync_unlocks();
     if (paused || help_on) return;
     if (state == S_BATTLE && pending_state < 0) battle_update(dt);
     if (state == S_MAP) map_update(dt);
@@ -1866,7 +2133,9 @@ void ui_draw(uint32_t *frame)
     case S_PICK: draw_pick(dt); break;
     case S_SCENE: draw_scene(dt); break;
     case S_END: draw_end(dt); break;
+    case S_TOWN: draw_town(dt); break;
     }
+    draw_banner();
     if (paused) draw_pause();
     if (help_on) draw_help();
     if (fade > 0) g_rect(0, 0, SW, SH, INK, fade);
@@ -1901,6 +2170,9 @@ void ui_debug_state(int which)
     case 4: paused = 1; break;
     case 5: help_on = 1; break;
     case 6: paused = 0; help_on = 0; break;
+    case 8: instant(S_TOWN); break;
+    case 9: instant(S_TOWN); barracks_on = 1; bar_sel = 1; break;
+    case 10: instant(S_PARTY); npicked = 2; picked[0] = 0; picked[1] = 4; ps_cursor = 2; break;
     case 7: /* the map, partly explored */
         for (int i = 0; i < run.nrooms; i++) if (run.rooms[i].dist <= 2 && run.rooms[i].type != RT_SECRET) { room_enter(&run, i); if (room_is_fight(run.rooms[i].type)) run.rooms[i].cleared = 1; }
         room_enter(&run, 0); run.gold = 47;
@@ -1915,6 +2187,13 @@ void ui_debug_scene(int type, int variant)
     if (run.gold < 50) run.gold = 50;
     fade = 0; fade_to = 0; pending_state = -1;
     scene_open();
+}
+
+void ui_debug_profile(int gold, int all)
+{
+    profile_default(&prof);
+    prof.gold = gold;
+    if (all) { for (int c = 0; c < NCLASS; c++) prof.unlocked[c] = 1; prof.hired[CL_RANGER] = prof.hired[CL_BARD] = prof.hired[CL_BONEWRIGHT] = 1; prof.up[UP_FORGE] = 1; prof.up[UP_CARTO] = 2; prof.danger = 1; }
 }
 
 void ui_debug_info(int *st, int *room, int *bstate) { *st = state; *room = run.explored; *bstate = bst; }

@@ -21,8 +21,8 @@ int main(int argc, char **argv)
         if (ui_quit_requested()) { printf("quit requested at frame %d\n", f); break; }
         static int ls = -1, lr = -1, ends = 0, wins = 0, maxroom = 0, same = 0, lb = -1;
         int s, r, b; ui_debug_info(&s, &r, &b);
-        if (s != ls || r != lr || b != lb) { same = 0; if (s == 5 && ls != 5) { ends++; if (r == 6) wins++; } if (r > maxroom) maxroom = r; }
-        else if (++same > 30 * 120 && s == 2 && b != 4 && b != 5) { printf("STUCK state %d room %d bst %d\n", s, r, b); return 1; }
+        if (s != ls || r != lr || b != lb) { same = 0; if (s == 7 && ls != 7) { ends++; } if (r > maxroom) maxroom = r; }
+        else if (++same > 30 * 120 && s == 3 && b != 4 && b != 5) { printf("STUCK state %d room %d bst %d\n", s, r, b); return 1; }
         ls = s; lr = r; lb = b;
         if (f == frames - 1) printf("runs ended %d, max room %d\n", ends, maxroom + 1);
     }

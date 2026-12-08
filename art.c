@@ -169,6 +169,236 @@ static void mage(float t)
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* the heroes you unlock                                                */
+/* ------------------------------------------------------------------ */
+static void ranger(float t)
+{
+    /* quiver on the back */
+    g_line(-7, -56, -15, -86, 3.4f, FIG, 1);
+    for (int k = 0; k < 3; k++) g_line(-15 + k * 2.f, -86 - k, -19 + k * 2.f, -94 - k, 1.2f, FIG, 1);
+    /* long cloak and hood */
+    POLY(-14, 0, 12, 0, 11, -44, 7, -64, 1, -82, -8, -70, -12, -46);
+    g_ellipse(3, -64, 4.5f, 6.5f, INK, 1);
+    g_glow(1.6f, -65, 2, ACC, 1); g_glow(4.8f, -65, 2, ACC, 1);
+    g_line(-12, -20, 11, -20, 0.8f, INK, 0.7f);
+    g_line(-2, -44, -4, -4, 1, INK, 0.6f);
+    /* the bow, drawn */
+    float pull = 2 + sinf(t * 1.5f) * 1.5f;
+    g_arc(13, -50, 11, 28, -90, 90, 2.2f, FIG, 1);
+    g_line(13, -78, 13 - pull, -50, 0.8f, FIG, 0.9f);
+    g_line(13 - pull, -50, 13, -22, 0.8f, FIG, 0.9f);
+    g_line(4, -55, 13, -50, 3, FIG, 1);
+    g_line(13 - pull, -50, 31, -50, 1.3f, FIG, 1);
+    float tip[] = { 31, -52.5f, 36, -50, 31, -47.5f };
+    g_poly(tip, 3, ACC, 1);
+    g_glow(33, -50, 6, ACC, 0.6f);
+}
+
+static void alchemist(float t)
+{
+    POLY(-13, 0, 13, 0, 9, -54, -9, -54);
+    g_line(-11, -22, 11, -22, 0.8f, INK, 0.6f);
+    g_line(-9, -50, 6, -12, 2.4f, INK, 0.8f);                 /* strap */
+    float sat[] = { 2, -18, 14, -18, 14, -6, 2, -6 };
+    g_poly(sat, 4, FIG, 1);
+    g_line(2, -14, 14, -14, 0.8f, INK, 0.8f);
+    g_ellipse(0, -62, 7, 8, FIG, 1);
+    g_ring(-2.5f, -63, 2.6f, 2.6f, 1, INK, 1); g_ring(3.5f, -63, 2.6f, 2.6f, 1, INK, 1);
+    g_glow(-2.5f, -63, 2.5f, ACC, 0.9f); g_glow(3.5f, -63, 2.5f, ACC, 0.9f);
+    g_ellipse(1, -70, 17, 3.5f, FIG, 1);                       /* hat brim */
+    POLY(-8, -71, 9, -71, 6, -86, -2, -90);
+    g_line(-7, -74, 8, -74, 1.4f, INK, 0.8f);
+    /* a glowing flask held out */
+    g_line(6, -46, 18, -40, 3.4f, FIG, 1);
+    g_line(21, -46, 21, -42, 2.4f, FIG, 1);
+    g_disc(21, -36, 5.5f, ACC, 1);
+    g_ring(21, -36, 5.5f, 5.5f, 1, FIG, 1);
+    g_glow(21, -36, 16, ACC, 0.45f);
+    for (int k = 0; k < 3; k++) {
+        float ph = fmodf(t * 0.9f + k * 0.33f, 1.f);
+        g_glow(21 + sinf(t * 3 + k) * 3, -46 - ph * 20, 1.8f, ACC, 1 - ph);
+    }
+}
+
+static void bard(float t)
+{
+    POLY(-12, 0, 12, 0, 10, -48, -10, -48);
+    g_line(-10, -26, 10, -26, 1, INK, 0.7f);
+    g_line(0, -48, 0, -26, 0.8f, INK, 0.5f);
+    g_ellipse(0, -58, 8, 9, FIG, 1);
+    g_line(-3, -60, 5, -60, 1.6f, INK, 1);
+    /* cap with a feather */
+    POLY(-9, -64, 10, -64, 6, -72, -6, -72);
+    float fw = sinf(t * 2) * 2;
+    g_line(4, -70, -12, -86 + fw, 1.8f, ACC, 1);
+    g_line(-2, -76, -6, -74 + fw * 0.5f, 1, ACC, 0.8f);
+    g_line(-7, -80, -11, -78 + fw * 0.7f, 1, ACC, 0.8f);
+    /* the lute */
+    g_line(14, -42, 32, -66, 2.4f, FIG, 1);
+    g_line(30, -64, 35, -70, 3, FIG, 1);
+    g_ellipse(11, -36, 10, 9, FIG, 1);
+    g_disc(12, -37, 2.6f, INK, 1);
+    g_line(4, -40, 12, -30, 3, FIG, 1);                          /* strumming hand */
+    /* notes drifting up */
+    for (int k = 0; k < 2; k++) {
+        float ph = fmodf(t * 0.5f + k * 0.5f, 1.f);
+        float x = 24 + k * 8 + sinf(t * 2 + k) * 3, y = -52 - ph * 34;
+        g_disc(x, y, 1.8f, ACC, 1 - ph);
+        g_line(x + 1.6f, y, x + 1.6f, y - 6, 0.9f, ACC, 1 - ph);
+    }
+}
+
+static void bonewright(float t)
+{
+    /* the staff, topped with a little skull */
+    g_line(-20, 0, -20, -98, 2, FIG, 1);
+    g_disc(-20, -104, 6, FIG, 1);
+    g_disc(-22, -105, 1.5f, INK, 1); g_disc(-18, -105, 1.5f, INK, 1);
+    g_glow(-20, -105, 14, ACC, 0.35f);
+    for (int k = 0; k < 3; k++) g_line(-26, -92 + k * 4.f, -14, -92 + k * 4.f, 1, FIG, 0.9f);
+    /* broad robe */
+    POLY(-15, 0, 15, 0, 12, -50, 17, -66, 0, -72, -16, -66, -11, -50);
+    for (int k = 0; k < 4; k++) g_line(-8, -62 + k * 6.f, 8, -62 + k * 6.f, 1.1f, INK, 0.8f);   /* ribs on the chest */
+    g_line(0, -64, 0, -40, 1, INK, 0.8f);
+    /* the skull mask */
+    g_disc(0, -82, 9, FIG, 1);
+    float jw[] = { -5, -75, 5, -75, 4, -70, -4, -70 };
+    g_poly(jw, 4, FIG, 1);
+    g_disc(-3.2f, -83, 2.4f, INK, 1); g_disc(3.2f, -83, 2.4f, INK, 1);
+    g_glow(-3.2f, -83, 2.4f, ACC, 1); g_glow(3.2f, -83, 2.4f, ACC, 1);
+    /* bone shards circling */
+    for (int k = 0; k < 3; k++) {
+        float an = t * 1.6f + k * 2.094f;
+        float x = cosf(an) * 24, y = -44 + sinf(an) * 8;
+        g_line(x - 3, y - 1, x + 3, y + 1, 2, FIG, sinf(an) > 0 ? 1 : 0.55f);
+        g_glow(x, y, 4, ACC, 0.3f);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Lantern Hill                                                         */
+/* ------------------------------------------------------------------ */
+const float TOWN_X[6] = { 52, 134, 216, 298, 380, 462 };
+#define GROUND 262.f
+
+static void hatch(float x0, float y0, float x1, float y1, float a)
+{
+    for (float x = x0; x < x1; x += 7) g_line(x, y1, fminf(x + 10, x1), y1 - 10, 0.5f, BONE, a);
+    (void)y0;
+}
+
+void art_town_background(uint32_t *buf)
+{
+    uint32_t *keep = fb;
+    g_target(buf);
+    g_tf_reset(); g_alpha = 1;
+    g_fill(INK);
+    bs = 11;
+    for (int k = 0; k < 70; k++) { float x = brand() * SW, y = brand() * 150 + 6; g_disc(x, y, 0.7f + brand() * 0.5f, BONE, 0.2f + brand() * 0.4f); }
+    g_ring(410, 58, 18, 18, 1.2f, BONE, 0.6f);
+    g_disc(416, 54, 16, INK, 1);                                /* a thin crescent */
+    /* far hills */
+    for (int x = 0; x < SW; x += 4) {
+        float h = 196 + sinf(x * 0.013f) * 14 + sinf(x * 0.041f) * 5;
+        g_line((float)x, h, x + 4.f, 196 + sinf((x + 4) * 0.013f) * 14 + sinf((x + 4) * 0.041f) * 5, 0.8f, BONE, 0.3f);
+    }
+    Col B = BONE;
+    /* barracks */
+    { float x = TOWN_X[0];
+      float wall[] = { x - 34, GROUND, x + 34, GROUND, x + 34, GROUND - 54, x - 34, GROUND - 54 };
+      g_outline(wall, 4, 1.3f, B, 0.9f);
+      float roof[] = { x - 40, GROUND - 54, x + 40, GROUND - 54, x, GROUND - 86 };
+      g_outline(roof, 3, 1.3f, B, 0.9f); hatch(x - 36, 0, x + 36, GROUND - 56, 0.1f);
+      g_arc(x, GROUND - 22, 10, 10, 180, 360, 1.2f, B, 0.9f);
+      g_line(x - 10, GROUND - 22, x - 10, GROUND, 1.2f, B, 0.9f); g_line(x + 10, GROUND - 22, x + 10, GROUND, 1.2f, B, 0.9f);
+      g_line(x - 9, GROUND - 76, x + 9, GROUND - 60, 1.8f, B, 0.9f); g_line(x + 9, GROUND - 76, x - 9, GROUND - 60, 1.8f, B, 0.9f); }
+    /* forge */
+    { float x = TOWN_X[1];
+      float wall[] = { x - 32, GROUND, x + 32, GROUND, x + 32, GROUND - 42, x - 32, GROUND - 42 };
+      g_outline(wall, 4, 1.3f, B, 0.9f);
+      float roof[] = { x - 36, GROUND - 42, x + 36, GROUND - 42, x + 26, GROUND - 60, x - 26, GROUND - 60 };
+      g_outline(roof, 4, 1.3f, B, 0.9f); hatch(x - 30, 0, x + 30, GROUND - 44, 0.1f);
+      float ch[] = { x + 12, GROUND - 60, x + 24, GROUND - 60, x + 24, GROUND - 86, x + 12, GROUND - 86 };
+      g_outline(ch, 4, 1.3f, B, 0.9f);
+      float an[] = { x - 20, GROUND - 14, x + 2, GROUND - 14, x - 2, GROUND - 8, x - 6, GROUND - 8, x - 6, GROUND, x - 14, GROUND, x - 14, GROUND - 8, x - 20, GROUND - 10 };
+      g_poly(an, 8, B, 0.95f); }
+    /* chapel */
+    { float x = TOWN_X[2];
+      float wall[] = { x - 26, GROUND, x + 26, GROUND, x + 26, GROUND - 62, x - 26, GROUND - 62 };
+      g_outline(wall, 4, 1.3f, B, 0.9f);
+      float roof[] = { x - 30, GROUND - 62, x + 30, GROUND - 62, x, GROUND - 90 };
+      g_outline(roof, 3, 1.3f, B, 0.9f);
+      float st[] = { x - 7, GROUND - 82, x + 7, GROUND - 82, x + 7, GROUND - 104, x - 7, GROUND - 104 };
+      g_outline(st, 4, 1.2f, B, 0.9f);
+      float sp[] = { x - 9, GROUND - 104, x + 9, GROUND - 104, x, GROUND - 126 };
+      g_outline(sp, 3, 1.2f, B, 0.9f);
+      g_line(x, GROUND - 126, x, GROUND - 138, 1.4f, B, 1); g_line(x - 4, GROUND - 133, x + 4, GROUND - 133, 1.4f, B, 1);
+      g_arc(x, GROUND - 16, 8, 8, 180, 360, 1.2f, B, 0.9f);
+      g_line(x - 8, GROUND - 16, x - 8, GROUND, 1.2f, B, 0.9f); g_line(x + 8, GROUND - 16, x + 8, GROUND, 1.2f, B, 0.9f); }
+    /* cartographer: a round tower with a compass on its face */
+    { float x = TOWN_X[3];
+      g_line(x - 22, GROUND, x - 22, GROUND - 74, 1.3f, B, 0.9f); g_line(x + 22, GROUND, x + 22, GROUND - 74, 1.3f, B, 0.9f);
+      g_arc(x, GROUND - 74, 22, 20, 180, 360, 1.3f, B, 0.9f);
+      g_line(x, GROUND - 94, x, GROUND - 106, 1.2f, B, 0.9f);
+      float fl[] = { x, GROUND - 106, x + 10, GROUND - 102, x, GROUND - 99 };
+      g_poly(fl, 3, B, 0.9f);
+      g_ring(x, GROUND - 46, 11, 11, 1.1f, B, 0.8f);
+      g_line(x, GROUND - 59, x, GROUND - 33, 1, B, 0.8f); g_line(x - 13, GROUND - 46, x + 13, GROUND - 46, 1, B, 0.8f);
+      hatch(x - 20, 0, x + 20, GROUND - 2, 0.08f); }
+    /* market stall */
+    { float x = TOWN_X[4];
+      g_line(x - 32, GROUND, x - 32, GROUND - 52, 1.6f, B, 0.9f); g_line(x + 32, GROUND, x + 32, GROUND - 52, 1.6f, B, 0.9f);
+      for (int k = 0; k < 6; k++) { float ax = x - 36 + k * 12.f; float aw[] = { ax, GROUND - 52, ax + 12, GROUND - 52, ax + 6, GROUND - 42 }; g_poly(aw, 3, B, k % 2 ? 0.35f : 0.9f); }
+      g_line(x - 36, GROUND - 52, x + 36, GROUND - 52, 1.4f, B, 1);
+      float tb[] = { x - 26, GROUND - 22, x + 26, GROUND - 22, x + 26, GROUND - 18, x - 26, GROUND - 18 };
+      g_poly(tb, 4, B, 0.9f);
+      g_rect((int)x - 20, (int)GROUND - 30, 8, 8, B, 0.8f); g_ring(x + 2, GROUND - 26, 4, 4, 1, B, 0.8f); g_rect((int)x + 12, (int)GROUND - 32, 6, 10, B, 0.8f);
+      float cr[] = { x - 30, GROUND, x - 16, GROUND, x - 16, GROUND - 12, x - 30, GROUND - 12 };
+      g_outline(cr, 4, 1, B, 0.7f); }
+    /* the crypt gate */
+    { float x = TOWN_X[5];
+      float bk[] = { x - 30, GROUND, x + 30, GROUND, x + 30, GROUND - 48, x - 30, GROUND - 48 };
+      g_poly(bk, 4, INK, 1);
+      g_arc(x, GROUND - 48, 30, 30, 180, 360, 0, B, 0);
+      g_line(x - 30, GROUND, x - 30, GROUND - 48, 2, B, 0.95f); g_line(x + 30, GROUND, x + 30, GROUND - 48, 2, B, 0.95f);
+      g_arc(x, GROUND - 48, 30, 30, 180, 360, 2, B, 0.95f);
+      g_arc(x, GROUND - 48, 38, 38, 180, 360, 1, B, 0.5f);
+      g_line(x - 38, GROUND, x - 38, GROUND - 48, 1, B, 0.5f); g_line(x + 38, GROUND, x + 38, GROUND - 48, 1, B, 0.5f);
+      for (int k = 0; k < 4; k++) g_line(x - 22 + k * 3.f, GROUND - 6 - k * 6.f, x + 22 - k * 3.f, GROUND - 6 - k * 6.f, 1, B, 0.35f - k * 0.07f);
+      g_disc(x, GROUND - 92, 6, B, 0.9f); g_disc(x - 2, GROUND - 93, 1.5f, INK, 1); g_disc(x + 2, GROUND - 93, 1.5f, INK, 1); }
+    /* the lane */
+    g_line(0, GROUND, SW, GROUND, 1.3f, BONE, 0.7f);
+    for (int k = -8; k <= 8; k++) g_line(256 + k * 30.f, GROUND, 256 + k * 70.f, 340, 0.6f, BONE, 0.1f);
+    /* lantern posts */
+    for (int i = 0; i < 5; i++) { float x = (TOWN_X[i] + TOWN_X[i + 1]) / 2; g_line(x, GROUND, x, GROUND - 46, 1.4f, BONE, 0.85f); g_line(x, GROUND - 46, x + 6, GROUND - 46, 1.2f, BONE, 0.85f); }
+    g_target(keep);
+}
+
+void art_town_lights(float t, Col gold, Col ember)
+{
+    g_tf_reset();
+    for (int i = 0; i < 5; i++) {
+        float x = (TOWN_X[i] + TOWN_X[i + 1]) / 2 + 6, f = 0.85f + 0.12f * sinf(t * 5 + i * 1.7f);
+        g_ring(x, GROUND - 40, 3, 4, 1, BONE, 0.9f);
+        g_glow(x, GROUND - 40, 30 * f, gold, 0.28f);
+        g_glow(x, GROUND - 40, 3.5f, gold, 1);
+    }
+    /* windows and fires */
+    float f = 0.8f + 0.2f * sinf(t * 7);
+    g_glow(TOWN_X[1] - 14, GROUND - 28, 14 * f, ember, 0.6f);          /* forge glow */
+    g_rect((int)TOWN_X[1] - 22, (int)GROUND - 34, 14, 10, ember, 0.6f * f);
+    for (int k = 0; k < 3; k++) { float ph = fmodf(t * 0.4f + k * 0.33f, 1.f); g_disc(TOWN_X[1] + 18 + sinf(t + k) * 3, GROUND - 90 - ph * 30, 2 + ph * 4, DIMBONE, 0.3f * (1 - ph)); }
+    g_disc(TOWN_X[2], GROUND - 44, 6, gold, 0.8f); g_glow(TOWN_X[2], GROUND - 44, 20, gold, 0.3f);
+    g_rect((int)TOWN_X[0] - 24, (int)GROUND - 44, 8, 10, gold, 0.55f); g_rect((int)TOWN_X[0] + 16, (int)GROUND - 44, 8, 10, gold, 0.55f);
+    g_rect((int)TOWN_X[3] - 3, (int)GROUND - 72, 6, 10, gold, 0.5f);
+    g_glow(TOWN_X[4] + 26, GROUND - 46, 16, gold, 0.35f); g_disc(TOWN_X[4] + 26, GROUND - 46, 2.5f, gold, 1);
+    /* the crypt breathes embers */
+    float cg = 0.7f + 0.3f * sinf(t * 2.3f);
+    g_glow(TOWN_X[5], GROUND - 26, 40 * cg, ember, 0.35f);
+    g_glow(TOWN_X[5] - 2, GROUND - 93, 3, ember, 1); g_glow(TOWN_X[5] + 2, GROUND - 93, 3, ember, 1);
+}
+
 void art_hero(int cls, float x, float by, float t, float lean, float scale)
 {
     g_tf(x, by, scale, lean);
@@ -177,6 +407,10 @@ void art_hero(int cls, float x, float by, float t, float lean, float scale)
     case CL_ROGUE: rogue(t); break;
     case CL_PRIEST: priest(t); break;
     case CL_MAGE: mage(t); break;
+    case CL_RANGER: ranger(t); break;
+    case CL_ALCHEMIST: alchemist(t); break;
+    case CL_BARD: bard(t); break;
+    case CL_BONEWRIGHT: bonewright(t); break;
     }
     g_tf_reset();
 }
@@ -382,7 +616,7 @@ void art_monster(int type, float x, float by, float t, float lean, float scale)
 
 float art_top(int hero, int type)
 {
-    if (hero) { static const float h[4] = { 104, 84, 100, 82 }; return h[type]; }
+    if (hero) { static const float h[NCLASS] = { 104, 84, 100, 82, 94, 90, 86, 110 }; return h[type]; }
     static const float m[NMON] = { 100, 28, 118, 74, 112, 150, 52 };
     return m[type];
 }
