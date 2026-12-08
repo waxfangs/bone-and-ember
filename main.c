@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
     setvbuf(stdout, NULL, _IOLBF, 0);
-    printf("Bone and Ember - prototype 4\n");
+    printf("Bone and Ember - prototype 5\n");
     load_config();
     load_settings();
 
@@ -142,8 +142,14 @@ int main(int argc, char **argv)
         }
     }
 
-    ui_init((unsigned)SDL_GetPerformanceCounter());
     uint32_t *frame = malloc(SW * SH * 4);
+    /* drawing every figure takes a moment: say so */
+    g_target(frame);
+    g_fill(INK);
+    g_text_c("LIGHTING THE TORCHES...", SW / 2, SH / 2 - 7, 2, DIMBONE, 1);
+    SDL_UpdateTexture(tex, NULL, frame, SW * 4);
+    SDL_RenderClear(ren); SDL_RenderCopy(ren, tex, NULL, NULL); SDL_RenderPresent(ren);
+    ui_init((unsigned)SDL_GetPerformanceCounter());
     Uint64 f = SDL_GetPerformanceFrequency(), last = SDL_GetPerformanceCounter();
     int sound_was = audio_on;
     double slow = 0; int frames = 0;

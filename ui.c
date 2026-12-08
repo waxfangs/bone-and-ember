@@ -83,7 +83,7 @@ static float slot_x(const Unit *u)
 {
     if (u->hero) return 190.f - u->slot * 70.f;
     if (u->big == 2) return 430.f;
-    return 326.f + u->slot * 54.f;
+    return 328.f + u->slot * 58.f;
 }
 static float uscale(const Unit *u) { return u->big == 1 ? 1.15f : 1.f; }
 static float utop(const Unit *u) { return art_top(u->hero, u->type) * uscale(u); }
@@ -439,7 +439,8 @@ static void draw_unit(int i)
     g_alpha = a;
     FIG = mixc(BONE, acc, u->flash);
     if (u->hero) art_hero_pose(u->type, x, by, T + i * 0.7f, (bst == BS_ACT && i == act_actor) ? u->lunge : 0, 1);
-    else art_monster(u->type, x, by, T + i * 1.3f, lean, uscale(u));
+    else art_monster_pose(u->type, x, by, T + i * 1.3f, (bst == BS_ACT && i == act_actor) ? u->lunge : 0, uscale(u));
+    (void)lean;
     FIG = BONE;
     g_alpha = 1;
 }
@@ -884,7 +885,7 @@ static void draw_title(float dt)
         float p = 0.55f + 0.45f * sinf(T * 3);
         g_text_c("PRESS A TO BEGIN", SW / 2, 328, 2, BONE, p);
     }
-    g_text_c("PROTOTYPE 4", SW / 2, 366, 2, DIMBONE, 0.7f);
+    g_text_c("PROTOTYPE 5", SW / 2, 366, 2, DIMBONE, 0.7f);
 }
 
 /* ------------------------------------------------------------------ */

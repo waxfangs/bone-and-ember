@@ -11,6 +11,8 @@ void heroes_init(void);                       /* draws every hero pose once, at 
 void art_hero(int cls, float x, float by, float t, float lean, float scale);
 void art_hero_pose(int cls, float x, float by, float t, float atk, float scale);
 float hero_height(int cls);
+float monster_height(int type);
+void art_monster_pose(int type, float x, float by, float t, float atk, float scale);
 void art_monster(int type, float x, float by, float t, float lean, float scale);
 float art_top(int hero, int type);           /* how tall the figure is (for markers) */
 float art_halfwidth(int hero, int type);
