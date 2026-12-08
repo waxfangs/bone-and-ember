@@ -1,0 +1,1157 @@
+/* Bone and Ember - the screens: title, party, battle, rewards, the end.
+ * Rules live in game.c; this file turns them into motion, numbers and sound. */
+#include "ui.h"
+#include "gfx.h"
+#include "art.h"
+#include "game.h"
+#include "audio.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+enum { S_TITLE, S_PARTY, S_BATTLE, S_REWARD, S_REPLACE, S_END };
+enum { BS_INTRO, BS_NEXT, BS_TICK, BS_WAIT, BS_CHOOSE, BS_TARGET, BS_MONPRE, BS_ACT, BS_WON, BS_LOST };
+
+#define BY 290.f
+#define PANEL_Y 322
+
+static Run run;
+static int state = S_TITLE, bst;
+static float st_t, T, fade = 1, fade_to = 0;
+static int pending_state = -1;
+static int held[B_COUNT];
+static int quit_req;
+static uint32_t bgbuf[SW * SH];
+static int bg_kind = -1;
+static Col acc = { 255, 118, 36 };
+static const Col WARM = { 255, 226, 160 }, MID = { 150, 144, 128 }, DARKACC = { 70, 36, 20 };
+
+/* battle */
+static int cur_k = -1, tgt[8], ntgt, tgt_i;
+static int inspect_on, inspect_i;
+static int act_actor, act_skill, act_target, act_done, act_fx, ev_seen, wait_actor;
+static float impact_t, act_end;
+static char msg[48]; static float msg_t;
+static float shake;
+static float hero_lunge_dir;
+
+/* party select */
+static int ps_cursor, picked[3], npicked;
+/* rewards */
+static Reward rw[3]; static int rw_sel, rep_sel;
+/* overlays */
+static int paused, pause_sel, help_on;
+static float sel_hold = -1;
+static int sel_combo;
+
+/* ---------- particles and floating numbers ---------- */
+enum { P_EMBER, P_DUST, P_SPARK, P_MOTE, P_FIRE, P_CHEVRON };
+typedef struct { float x, y, vx, vy, life, max, size; int kind; Col c; } Part;
+#define NPART 600
+static Part parts[NPART]; static int npart;
+
+typedef struct { float x, y, t, delay; char s[16]; Col c; int sc; } Floater;
+#define NFLOAT 32
+static Floater fl[NFLOAT]; static int nfl;
+
+static float frand(void) { return (float)rand() / (float)RAND_MAX; }
+
+static void spawn(int kind, float x, float y, float vx, float vy, float life, float size, Col c)
+{
+    if (npart >= NPART) return;
+    Part *p = &parts[npart++];
+    p->x = x; p->y = y; p->vx = vx; p->vy = vy; p->life = p->max = life; p->size = size; p->kind = kind; p->c = c;
+}
+
+static void floater(float x, float y, const char *s, Col c, int sc, float delay)
+{
+    if (nfl >= NFLOAT) { memmove(fl, fl + 1, sizeof(Floater) * (NFLOAT - 1)); nfl--; }
+    Floater *f = &fl[nfl++];
+    f->x = x; f->y = y; f->t = 0; f->delay = delay; f->c = c; f->sc = sc;
+    snprintf(f->s, sizeof(f->s), "%s", s);
+}
+
+static void say(const char *s) { snprintf(msg, sizeof(msg), "%s", s); msg_t = 1.6f; }
+
+/* ---------- positions ---------- */
+static float slot_x(const Unit *u)
+{
+    if (u->hero) return 168.f - u->slot * 56.f;
+    if (u->big == 2) return 430.f;
+    return 326.f + u->slot * 54.f;
+}
+static float uscale(const Unit *u) { return u->big == 1 ? 1.15f : 1.f; }
+static float utop(const Unit *u) { return art_top(u->hero, u->type) * uscale(u); }
+static const char *uname(const Unit *u) { return u->hero ? CLASSES[u->type].name : MONS[u->type].name; }
+static const char *short_name(int cls) { static const char *S[4] = { "KNIGHT", "ROGUE", "PRIEST", "MAGE" }; return S[cls]; }
+
+static void go(int s)
+{
+    pending_state = s;
+    fade_to = 1;
+}
+
+/* ---------- starting things ---------- */
+static void start_room(void)
+{
+    battle_start(&run);
+    Battle *b = &run.b;
+    for (int i = 0; i < NU; i++) {
+        Unit *u = &b->u[i];
+        u->x = slot_x(u) + (u->hero ? 0 : 40);
+        u->appear = u->hero ? 1 : 0;
+        u->dead_t = 0; u->flash = 0; u->lunge = 0; u->shake = 0;
+    }
+    int kind = run.kind[run.room] == ROOM_BOSS;
+    if (bg_kind != kind) { art_background(bgbuf, acc, kind); bg_kind = kind; }
+    bst = BS_INTRO; st_t = 0;
+    cur_k = -1; inspect_on = 0; npart = 0; nfl = 0;
+    if (run.kind[run.room] == ROOM_BOSS) sfx(SFX_BOSS); else sfx(SFX_STEP);
+}
+
+static void new_run(const int cls[3])
+{
+    run_new(&run, cls);
+    run.room = 0;
+}
+
+/* ---------- events -> motion and sound ---------- */
+static void process_events(void)
+{
+    Battle *b = &run.b;
+    int k = 0;
+    for (; ev_seen < b->nev; ev_seen++, k++) {
+        Event *e = &b->ev[ev_seen];
+        Unit *u = &b->u[e->unit];
+        float x = u->x, y = BY - utop(u) - 4;
+        float d = k * 0.07f;
+        char s[16];
+        switch (e->type) {
+        case EV_DMG:
+            snprintf(s, sizeof(s), e->flag ? "%d!" : "%d", e->value);
+            floater(x, y, s, e->flag ? WARM : acc, e->flag ? 3 : 2, d);
+            u->flash = 1; u->shake = 1;
+            for (int i = 0; i < (e->flag ? 18 : 9); i++) spawn(P_SPARK, x + (frand() - .5f) * 16, BY - utop(u) * 0.5f, (frand() - .5f) * 140, -frand() * 120, 0.35f + frand() * 0.3f, 1.4f, acc);
+            if (e->flag) { shake = 0.35f; sfx(SFX_CRIT); } else sfx(SFX_HIT);
+            if (e->unit < FIRST_MON && e->value >= 6) shake = fmaxf(shake, 0.2f);
+            break;
+        case EV_BLOCK:
+            floater(x, y, "BLOCK", BONE, 2, d);
+            for (int i = 0; i < 14; i++) { float an = frand() * 6.28f; spawn(P_SPARK, x + cosf(an) * 18, BY - utop(u) * 0.5f + sinf(an) * 24, cosf(an) * 60, sinf(an) * 60, 0.3f, 1.2f, BONE); }
+            sfx(SFX_BLOCK);
+            break;
+        case EV_HEAL:
+            if (e->value <= 0) break;
+            snprintf(s, sizeof(s), "+%d", e->value);
+            floater(x, y, s, WARM, 2, d);
+            for (int i = 0; i < 12; i++) spawn(P_MOTE, x + (frand() - .5f) * 30, BY - frand() * 50, 0, -30 - frand() * 30, 0.9f, 1.6f, WARM);
+            sfx(SFX_HEAL);
+            break;
+        case EV_COND:
+            if (e->value == C_WARD) { floater(x, y, "WARD", BONE, 2, d); sfx(SFX_WARD); }
+            else if (e->value == C_KINDLE) { floater(x, y, "+50%", acc, 2, d); sfx(SFX_BUFF); }
+            else if (e->value == C_TAUNT) { floater(x, y, "TAUNT", BONE, 2, d); sfx(SFX_BUFF); }
+            else floater(x, y - 14, COND_NAMES[e->value], acc, 2, d + 0.12f);
+            break;
+        case EV_TICK:
+            snprintf(s, sizeof(s), "%d", e->value);
+            floater(x, y, s, acc, 2, d);
+            u->flash = 0.7f;
+            for (int i = 0; i < 10; i++) spawn(e->flag == C_SCORCH ? P_FIRE : P_SPARK, x + (frand() - .5f) * 20, BY - frand() * utop(u), (frand() - .5f) * 20, -40 - frand() * 40, 0.5f, 1.8f, acc);
+            sfx(e->flag == C_SCORCH ? SFX_FIRE : SFX_BITE);
+            break;
+        case EV_DEATH:
+            u->dead_t = 0.001f;
+            for (int i = 0; i < 46; i++) spawn(P_DUST, x + (frand() - .5f) * art_halfwidth(u->hero, u->type) * 1.6f, BY - frand() * utop(u), (frand() - .5f) * 40, -frand() * 20, 0.8f + frand() * 0.8f, 1.6f, BONE);
+            sfx(SFX_DEATH);
+            if (u->hero) shake = fmaxf(shake, 0.25f);
+            break;
+        case EV_CLEANSE:
+            floater(x, y - 14, "CLEANSED", WARM, 2, d + 0.1f);
+            break;
+        case EV_SUMMON:
+            u->x = slot_x(u); u->appear = 0.01f;
+            for (int i = 0; i < 30; i++) spawn(P_DUST, u->x + (frand() - .5f) * 40, BY, (frand() - .5f) * 30, -frand() * 60, 0.8f, 1.6f, BONE);
+            sfx(SFX_BOSS);
+            break;
+        case EV_SWAP: sfx(SFX_STEP); break;
+        }
+    }
+}
+
+/* ---------- the battle flow ---------- */
+static int sort_by_x(const void *a, const void *b)
+{
+    float xa = run.b.u[*(const int *)a].x, xb = run.b.u[*(const int *)b].x;
+    return xa < xb ? -1 : xa > xb;
+}
+
+static void after_action(void)
+{
+    compact_monsters(&run);
+    for (int m = FIRST_MON; m < NU; m++) if (run.b.u[m].alive) monster_target_now(&run, m);   /* re-aim at taunts and the fallen */
+    int res = battle_result(&run);
+    if (res > 0) { bst = BS_WON; st_t = 0; sfx(run.kind[run.room] == ROOM_BOSS ? SFX_WIN : SFX_REWARD); return; }
+    if (res < 0) { bst = BS_LOST; st_t = 0; sfx(SFX_LOSE); return; }
+    bst = BS_NEXT; st_t = 0;
+}
+
+static void start_action(int actor, int skill, int target)
+{
+    Battle *b = &run.b;
+    act_actor = actor; act_skill = skill; act_target = target; act_done = 0;
+    b->nev = 0; ev_seen = 0;
+    if (actor < FIRST_MON) act_fx = SKILLS[skill].fx;
+    else { Unit *u = &b->u[actor]; act_fx = u->intent >= 0 ? MONS[u->type].mv[u->intent].fx : FX_BUFF; act_target = monster_target_now(&run, actor); }
+    switch (act_fx) {
+    case FX_SLASH: case FX_STAB: case FX_BITE: impact_t = 0.2f; sfx(SFX_SLASH); break;
+    case FX_BOLT: impact_t = 0.34f; sfx(SFX_FIRE); break;
+    case FX_KNIVES: impact_t = 0.3f; sfx(SFX_KNIFE); break;
+    case FX_HOLY: impact_t = 0.3f; sfx(SFX_HOLY); break;
+    case FX_BLAST: case FX_BREATH: impact_t = 0.32f; sfx(SFX_FIRE); break;
+    case FX_SWEEP: impact_t = 0.26f; sfx(SFX_SLASH); break;
+    default: impact_t = 0.2f; break;
+    }
+    bst = BS_ACT; st_t = 0;
+    hero_lunge_dir = actor < FIRST_MON ? 1.f : -1.f;
+}
+
+static void proceed_actor(int a)
+{
+    Battle *b = &run.b;
+    Unit *u = &b->u[a];
+    if (!u->alive) { after_action(); return; }
+    if (unit_skips_turn(&run, a)) {
+        floater(u->x, BY - utop(u) - 4, "DAZED", acc, 2, 0);
+        end_turn(&run, a);
+        wait_actor = a; bst = BS_WAIT; st_t = 0;
+        return;
+    }
+    if (a < FIRST_MON) { cur_k = -1; inspect_on = 0; bst = BS_CHOOSE; st_t = 0; return; }
+    if (u->intent < 0) { end_turn(&run, a); bst = BS_NEXT; st_t = 0; return; }
+    bst = BS_MONPRE; st_t = 0;
+    monster_target_now(&run, a);
+}
+
+static void begin_next(void)
+{
+    Battle *b = &run.b;
+    b->nev = 0; ev_seen = 0;
+    int a = battle_next_actor(&run);
+    if (a < 0) { battle_new_round(&run); a = battle_next_actor(&run); }
+    if (a < 0) { after_action(); return; }
+    if (b->nev) { process_events(); wait_actor = a; bst = BS_TICK; st_t = 0; return; }
+    proceed_actor(a);
+}
+
+static void choose_skill(int k)
+{
+    Battle *b = &run.b;
+    int a = b->actor;
+    Unit *u = &b->u[a];
+    int s = u->skill[k];
+    if (!skill_ready(u, k)) {
+        char t[48]; snprintf(t, sizeof(t), "%s IS READY IN %d TURN%s", SKILLS[s].name, u->cd[k], u->cd[k] > 1 ? "S" : "");
+        say(t); sfx(SFX_BACK); return;
+    }
+    if (!skill_needs_target(s)) { cur_k = k; sfx(SFX_CONFIRM); start_action(a, s, -1); return; }
+    int T2[8], n2 = skill_targets(&run, a, s, T2);
+    if (!n2) { say("NO ONE TO TARGET"); sfx(SFX_BACK); return; }
+    ntgt = n2; memcpy(tgt, T2, sizeof(int) * n2);
+    qsort(tgt, ntgt, sizeof(int), sort_by_x);
+    tgt_i = 0;
+    const Skill *sk = &SKILLS[s];
+    if (sk->heal) {   /* heals start on whoever needs it most */
+        float worst = 2;
+        for (int i = 0; i < ntgt; i++) { float f = (float)b->u[tgt[i]].hp / b->u[tgt[i]].maxhp; if (f < worst) { worst = f; tgt_i = i; } }
+    } else if (sk->target == T_MELEE || sk->target == T_ANY) {
+        /* enemies: start on the front one (closest to the party) */
+        tgt_i = 0;
+        if (cur_k == k && act_target >= 0) for (int i = 0; i < ntgt; i++) if (tgt[i] == act_target) tgt_i = i;
+    } else if (sk->target == T_ALLY || sk->target == T_OTHER_ALLY) {
+        tgt_i = ntgt - 1;   /* the front-most ally */
+    }
+    cur_k = k; bst = BS_TARGET; sfx(SFX_TICK);
+}
+
+static void battle_press(int bt)
+{
+    Battle *b = &run.b;
+    if (bst == BS_INTRO) { if (bt == B_A && st_t > 0.3f) st_t = 10; return; }
+    if (bst == BS_WON || bst == BS_LOST) { if (bt == B_A && st_t > 0.6f) st_t = 10; return; }
+    int k = bt == B_A ? 0 : bt == B_B ? 1 : bt == B_X ? 2 : bt == B_Y ? 3 : -1;
+    if (bst == BS_CHOOSE) {
+        if (inspect_on) {
+            int L[NU], n = 0;
+            for (int i = 0; i < NU; i++) if (b->u[i].alive) L[n++] = i;
+            qsort(L, n, sizeof(int), sort_by_x);
+            int pos = 0; for (int i = 0; i < n; i++) if (L[i] == inspect_i) pos = i;
+            if (bt == B_LEFT || bt == B_L1) { inspect_i = L[(pos + n - 1) % n]; sfx(SFX_TICK); return; }
+            if (bt == B_RIGHT || bt == B_R1) { inspect_i = L[(pos + 1) % n]; sfx(SFX_TICK); return; }
+            if (bt == B_B) { inspect_on = 0; sfx(SFX_BACK); return; }
+            if (k >= 0) { inspect_on = 0; choose_skill(k); }
+            return;
+        }
+        if (k >= 0) choose_skill(k);
+        else if (bt == B_L1 || bt == B_R1) {
+            inspect_on = 1; sfx(SFX_TICK);
+            int best = -1; for (int i = FIRST_MON; i < NU; i++) if (b->u[i].alive) { if (best < 0 || b->u[i].slot < b->u[best].slot) best = i; }
+            inspect_i = best >= 0 ? best : b->actor;
+        }
+        return;
+    }
+    if (bst == BS_TARGET) {
+        if (bt == B_LEFT || bt == B_UP) { tgt_i = (tgt_i + ntgt - 1) % ntgt; sfx(SFX_TICK); return; }
+        if (bt == B_RIGHT || bt == B_DOWN) { tgt_i = (tgt_i + 1) % ntgt; sfx(SFX_TICK); return; }
+        if (bt == B_B) { bst = BS_CHOOSE; cur_k = -1; sfx(SFX_BACK); return; }
+        if (bt == B_A || (k >= 0 && k == cur_k)) {
+            sfx(SFX_CONFIRM);
+            start_action(b->actor, b->u[b->actor].skill[cur_k], tgt[tgt_i]);
+            return;
+        }
+        if (k >= 0) { choose_skill(k); return; }
+    }
+}
+
+static void battle_update(float dt)
+{
+    Battle *b = &run.b;
+    st_t += dt;
+    switch (bst) {
+    case BS_INTRO: if (st_t > 1.6f) { bst = BS_NEXT; st_t = 0; } break;
+    case BS_NEXT: if (st_t > 0.12f) begin_next(); break;
+    case BS_TICK: if (st_t > 0.55f) proceed_actor(wait_actor); break;
+    case BS_WAIT: if (st_t > 0.6f) { bst = BS_NEXT; st_t = 0; } break;
+    case BS_MONPRE: if (st_t > 0.42f) start_action(b->actor, -1, -1); break;
+    case BS_ACT:
+        if (!act_done && st_t >= impact_t) {
+            act_done = 1;
+            if (act_actor < FIRST_MON) hero_act(&run, act_actor, act_skill, act_target);
+            else monster_act(&run, act_actor);
+            int hits = act_actor < FIRST_MON ? SKILLS[act_skill].hits : 1;
+            act_end = st_t + 0.48f + (hits > 1 ? 0.12f * hits : 0);
+            /* the look of the impact */
+            if (act_fx == FX_BLAST || act_fx == FX_BREATH) {
+                for (int i = FIRST_MON * (act_actor < FIRST_MON); i < (act_actor < FIRST_MON ? NU : FIRST_MON); i++)
+                    if (b->u[i].alive || b->u[i].dead_t > 0)
+                        for (int q = 0; q < 16; q++) spawn(P_FIRE, b->u[i].x + (frand() - .5f) * 30, BY - frand() * 70, (frand() - .5f) * 30, -50 - frand() * 50, 0.5f + frand() * 0.3f, 2.2f, acc);
+            }
+            if (act_fx == FX_HEAL || act_fx == FX_BUFF) {
+                for (int i = 0; i < 10; i++) spawn(P_CHEVRON, b->u[act_actor].x + (frand() - .5f) * 24, BY - frand() * 40, 0, -40, 0.7f, 1, act_fx == FX_HEAL ? WARM : acc);
+            }
+            process_events();
+        }
+        if (act_done && st_t >= act_end) {
+            end_turn(&run, act_actor);
+            after_action();
+        }
+        break;
+    case BS_WON:
+        if (st_t > 1.4f && pending_state < 0) {
+            if (run.kind[run.room] == ROOM_BOSS) { battle_finish(&run); go(S_END); }
+            else { battle_finish(&run); rewards_roll(&run, rw); rw_sel = 0; go(S_REWARD); }
+        }
+        break;
+    case BS_LOST:
+        if (st_t > 2.0f && pending_state < 0) go(S_END);
+        break;
+    }
+
+    /* unit motion */
+    for (int i = 0; i < NU; i++) {
+        Unit *u = &b->u[i];
+        if (u->type < 0) continue;
+        float tx = slot_x(u);
+        if (u->x == 0) u->x = tx;
+        u->x += (tx - u->x) * fminf(1, dt * 7);
+        if (u->appear < 1 && (u->alive || u->appear > 0)) u->appear = fminf(1, u->appear + dt * 2.2f);
+        if (u->flash > 0) u->flash = fmaxf(0, u->flash - dt * 3.5f);
+        if (u->shake > 0) u->shake = fmaxf(0, u->shake - dt * 4);
+        if (u->dead_t > 0) u->dead_t += dt;
+        float L = 0;
+        if (bst == BS_ACT && i == act_actor) {
+            int melee = act_fx == FX_SLASH || act_fx == FX_STAB || act_fx == FX_BITE || act_fx == FX_SWEEP;
+            float amp = melee ? 1.f : 0.35f;
+            if (st_t < impact_t) L = st_t / impact_t; else L = fmaxf(0, 1 - (st_t - impact_t) / 0.3f);
+            L = L * L * (3 - 2 * L) * amp;
+        }
+        u->lunge = L;
+    }
+    if (msg_t > 0) msg_t -= dt;
+}
+
+/* ---------- drawing helpers ---------- */
+static void tri_marker(float x, float y, Col c, float a)
+{
+    float bob = sinf(T * 6) * 2;
+    float p[] = { x - 6, y - 8 + bob, x + 6, y - 8 + bob, x, y + bob };
+    g_tf_reset();
+    g_poly(p, 3, c, a);
+}
+
+static void hp_bar(const Unit *u, float x)
+{
+    int w = u->big == 2 ? 80 : 40;
+    int x0 = (int)(x - w / 2), y0 = 297;
+    Col full = u->hero ? BONE : acc, empty = u->hero ? col(60, 56, 50) : DARKACC;
+    float f = u->maxhp ? (float)u->hp / u->maxhp : 0;
+    int fw = (int)(w * f + 0.5f);
+    g_rect(x0, y0, w, 4, empty, 1);
+    g_rect(x0, y0, fw, 4, full, 1);
+    char s[8]; snprintf(s, sizeof(s), "%d", u->hp);
+    g_text_c(s, (int)x, 304, 2, u->hero ? BONE : acc, 1);
+}
+
+static void draw_unit(int i)
+{
+    Battle *b = &run.b;
+    Unit *u = &b->u[i];
+    float a = u->appear;
+    if (!u->alive) {
+        if (u->dead_t <= 0 || u->dead_t > 0.6f) {
+            if (u->hero) {   /* a fallen hero leaves a little cairn of bones */
+                float x = u->x;
+                g_tf_reset();
+                g_line(x - 12, BY - 2, x + 10, BY - 5, 2, DIMBONE, 1);
+                g_line(x - 6, BY - 8, x + 12, BY - 1, 2, DIMBONE, 1);
+                g_ring(x - 2, BY - 12, 5, 5, 1.5f, DIMBONE, 1);
+            }
+            return;
+        }
+        a *= 1 - u->dead_t / 0.6f;
+    }
+    float x = u->x + u->lunge * 22 * (u->hero ? 1 : -1) + sinf(T * 70) * 3 * u->shake;
+    float by = BY + (u->dead_t > 0 ? u->dead_t * 14 : 0) + (1 - u->appear) * 6;
+    float lean = sinf(T * 1.4f + i * 1.7f) * 0.025f + u->lunge * 0.12f * (u->hero ? 1 : -1);
+    g_alpha = a;
+    FIG = mixc(BONE, acc, u->flash);
+    if (u->hero) art_hero(u->type, x, by, T + i, lean, 1);
+    else art_monster(u->type, x, by, T + i * 1.3f, lean, uscale(u));
+    FIG = BONE;
+    g_alpha = 1;
+}
+
+static void draw_unit_ui(int i)
+{
+    Battle *b = &run.b;
+    Unit *u = &b->u[i];
+    if (!u->alive) {
+        if (u->hero) { g_text_c("0", (int)u->x, 304, 2, DIMBONE, 1); }
+        return;
+    }
+    float x = u->x, top = BY - utop(u);
+    if (u->appear < 0.5f) return;
+    hp_bar(u, x);
+    /* conditions above the head */
+    int nc = 0, cs[NCOND];
+    for (int c = 0; c < NCOND; c++) if (u->cond[c]) cs[nc++] = c;
+    for (int k = 0; k < nc; k++) art_cond(cs[k], x - (nc - 1) * 6 + k * 12, top - 8, 1);
+    /* monsters show what they plan to do */
+    if (!u->hero) {
+        float iy = top - 24;
+        if (u->intent == -1 || u->cond[C_DAZE]) art_icon(IC_DAZED, x, iy, acc, 1);
+        else if (u->intent >= 0) {
+            const Move *mv = &MONS[u->type].mv[u->intent];
+            char s[12] = "";
+            if (mv->dmax > 0) {
+                int lo = mv->dmin, hi = mv->dmax;
+                if (u->cond[C_KINDLE]) { lo = (int)(lo * 1.5f + .5f); hi = (int)(hi * 1.5f + .5f); }
+                snprintf(s, sizeof(s), "%d-%d", lo, hi);
+            }
+            int w = g_text_w(s, 2);
+            float ix = x - (w ? (w + 16) / 2.f - 6 : 0);
+            g_rect((int)ix - 9, (int)iy - 10, w + 22, 20, INK, 0.6f);
+            float pulse = bst == BS_MONPRE && b->actor == i ? 0.6f + 0.4f * sinf(T * 18) : 1;
+            art_icon(mv->icon, ix, iy, acc, pulse);
+            if (w) g_text(s, (int)(ix + 10), (int)iy - 7, 2, acc, pulse);
+        }
+    }
+}
+
+/* how much damage is coming at each hero (shown above their heads) */
+static void draw_threats(void)
+{
+    Battle *b = &run.b;
+    int threat[3] = { 0 };
+    for (int m = FIRST_MON; m < NU; m++) {
+        Unit *u = &b->u[m];
+        if (!u->alive || u->intent < 0) continue;
+        const Move *mv = &MONS[u->type].mv[u->intent];
+        if (mv->dmax <= 0) continue;
+        int hi = u->cond[C_KINDLE] ? (int)(mv->dmax * 1.5f + .5f) : mv->dmax;
+        if (mv->target == MT_ALL) { for (int h = 0; h < 3; h++) threat[h] += hi; }
+        else if (u->type == M_KILN && u->intent == 0) {
+            int t = u->itarget;
+            if (t >= 0 && t < 3) threat[t] += hi;
+            for (int s = 0, n = 0; s < 3 && n < 2; s++) { int h = hero_at_slot(&run, s); if (h >= 0) { if (h != t && n < 2) threat[h] += hi; n++; } }
+        }
+        else if (u->itarget >= 0 && u->itarget < 3) threat[u->itarget] += hi;
+    }
+    for (int h = 0; h < 3; h++) {
+        Unit *u = &b->u[h];
+        if (!u->alive || !threat[h]) continue;
+        char s[8]; snprintf(s, sizeof(s), "%d", threat[h]);
+        float top = BY - utop(u) - 24;
+        int w = g_text_w(s, 2);
+        float ix = u->x - (w + 16) / 2.f + 6;
+        g_rect((int)ix - 9, (int)top - 10, w + 22, 20, INK, 0.6f);
+        art_icon(IC_ATTACK, ix, top, acc, 0.9f);
+        g_text(s, (int)(ix + 10), (int)top - 7, 2, acc, 0.9f);
+    }
+}
+
+static void draw_parts(float dt)
+{
+    g_tf_reset();
+    for (int i = 0; i < npart;) {
+        Part *p = &parts[i];
+        p->life -= dt;
+        if (p->life <= 0) { parts[i] = parts[--npart]; continue; }
+        p->x += p->vx * dt; p->y += p->vy * dt;
+        float f = p->life / p->max;
+        switch (p->kind) {
+        case P_EMBER: p->vx += sinf(T * 2 + p->y * 0.05f) * 6 * dt; g_glow(p->x, p->y, p->size * 1.6f, p->c, f * 0.9f); break;
+        case P_DUST: p->vy += 50 * dt; p->vx *= 0.98f; if (p->y > BY + 6) { p->y = BY + 6; p->vy = 0; p->vx *= 0.8f; } g_disc(p->x, p->y, p->size * 0.7f, p->c, f); break;
+        case P_SPARK: p->vy += 200 * dt; g_line(p->x, p->y, p->x - p->vx * 0.03f, p->y - p->vy * 0.03f, p->size, p->c, f); break;
+        case P_MOTE: g_glow(p->x, p->y, 4, p->c, f * 0.8f); break;
+        case P_FIRE: p->vx *= 0.97f; g_glow(p->x, p->y, p->size * 2.5f * (0.5f + f), p->c, f); break;
+        case P_CHEVRON: g_line(p->x - 3, p->y + 2, p->x, p->y, 1.2f, p->c, f); g_line(p->x, p->y, p->x + 3, p->y + 2, 1.2f, p->c, f); break;
+        }
+        i++;
+    }
+}
+
+static void draw_floaters(float dt)
+{
+    for (int i = 0; i < nfl;) {
+        Floater *f = &fl[i];
+        if (f->delay > 0) { f->delay -= dt; i++; continue; }
+        f->t += dt;
+        if (f->t > 1.0f) { fl[i] = fl[--nfl]; continue; }
+        float a = f->t < 0.7f ? 1 : 1 - (f->t - 0.7f) / 0.3f;
+        float rise = 22 * (1 - (1 - f->t) * (1 - f->t));
+        int sc = f->sc;
+        if (f->t < 0.08f && sc > 2) sc = sc + 1;
+        int w = g_text_w(f->s, sc);
+        int x = (int)f->x - w / 2, y = (int)(f->y - rise) - 7 * sc;
+        if (x < 2) x = 2;
+        if (x + w > SW - 2) x = SW - 2 - w;
+        g_text(f->s, x + 1, y + 1, sc, INK, a);
+        g_text(f->s, x, y, sc, f->c, a);
+        i++;
+    }
+}
+
+/* the moving part of an action: projectiles and slashes */
+static void draw_action_fx(void)
+{
+    if (bst != BS_ACT) return;
+    Battle *b = &run.b;
+    Unit *a = &b->u[act_actor];
+    float sx = a->x + (a->hero ? 20 : -20), sy = BY - utop(a) * 0.55f;
+    int tg = act_target;
+    float tx = tg >= 0 ? b->u[tg].x : (a->hero ? 400 : 110);
+    float ty = tg >= 0 ? BY - utop(&b->u[tg]) * 0.5f : BY - 50;
+    float p = st_t / impact_t;
+    g_tf_reset();
+    switch (act_fx) {
+    case FX_BOLT:
+        if (p < 1 && tg >= 0) {
+            float x = sx + (tx - sx) * p, y = sy + (ty - sy) * p - sinf(p * 3.14f) * 20;
+            g_glow(x, y, 16, acc, 0.6f);
+            g_glow(x, y, 4, WARM, 1);
+            spawn(P_FIRE, x, y, (frand() - .5f) * 20, -10, 0.3f, 1.4f, acc);
+        }
+        break;
+    case FX_KNIVES:
+        if (p < 1 && tg >= 0)
+            for (int k = 0; k < 2; k++) {
+                float q = fminf(1, p * 1.2f - k * 0.2f); if (q < 0) continue;
+                float x = sx + (tx - sx) * q, y = sy + (ty - sy) * q - sinf(q * 3.14f) * 10 + k * 6;
+                g_line(x - 5, y, x + 5, y, 1.6f, BONE, 1);
+            }
+        break;
+    case FX_HOLY:
+        if (tg >= 0 && st_t > impact_t * 0.5f && st_t < impact_t + 0.35f) {
+            float f = st_t < impact_t ? (st_t - impact_t * 0.5f) / (impact_t * 0.5f) : 1 - (st_t - impact_t) / 0.35f;
+            for (int y = 40; y < (int)BY; y += 6) g_glow(tx, (float)y, 10, WARM, 0.18f * f);
+            g_line(tx, 40, tx, BY, 3, WARM, 0.6f * f);
+        }
+        break;
+    case FX_SLASH: case FX_STAB: case FX_SWEEP:
+        if (st_t > impact_t && st_t < impact_t + 0.25f) {
+            float f = 1 - (st_t - impact_t) / 0.25f;
+            int L[4], n = 0;
+            if (act_fx == FX_SWEEP || (act_actor < FIRST_MON && SKILLS[act_skill].target == T_FRONT2)) {
+                for (int i = (a->hero ? FIRST_MON : 0); i < (a->hero ? NU : FIRST_MON) && n < 4; i++)
+                    if ((b->u[i].alive || b->u[i].dead_t > 0) && b->u[i].slot < (act_fx == FX_SWEEP && !a->hero ? 3 : 2)) L[n++] = i;
+            } else if (tg >= 0) L[n++] = tg;
+            for (int k = 0; k < n; k++) {
+                Unit *t = &b->u[L[k]];
+                float cy = BY - utop(t) * 0.5f;
+                if (act_fx == FX_STAB) g_line(t->x - 16, cy + 4, t->x + 16, cy - 4, 2.4f * f, acc, f);
+                else g_arc(t->x, cy, 22, 26, 200, 330, 2.6f * f, acc, f);
+            }
+        }
+        break;
+    case FX_BITE:
+        if (tg >= 0 && st_t > impact_t - 0.1f && st_t < impact_t + 0.25f) {
+            float f = st_t < impact_t ? 1 : 1 - (st_t - impact_t) / 0.25f;
+            float c = st_t < impact_t ? 1 - (impact_t - st_t) / 0.1f : 1;
+            float cy = BY - utop(&b->u[tg]) * 0.5f;
+            for (int k = -1; k <= 1; k += 2) {
+                float y0 = cy + k * (14 - 10 * c);
+                g_line(tx - 12, y0, tx, y0 + k * 6, 2, acc, f);
+                g_line(tx, y0 + k * 6, tx + 12, y0, 2, acc, f);
+            }
+        }
+        break;
+    case FX_WARD:
+        if (st_t > impact_t && st_t < impact_t + 0.4f) {
+            float f = (st_t - impact_t) / 0.4f;
+            int L[4], n = 0;
+            if (act_actor < FIRST_MON && SKILLS[act_skill].target == T_PARTY) { for (int i = 0; i < 3; i++) if (b->u[i].alive) L[n++] = i; }
+            else L[n++] = tg >= 0 ? tg : act_actor;
+            for (int k = 0; k < n; k++) { Unit *t = &b->u[L[k]]; g_ring(t->x, BY - utop(t) * 0.5f, 20 + f * 14, 30 + f * 18, 1.5f, BONE, 1 - f); }
+        }
+        break;
+    case FX_BREATH:
+        if (st_t < impact_t + 0.2f) {
+            float hx = a->x - 70, hy = BY - 120;
+            for (int k = 0; k < 3; k++) spawn(P_FIRE, hx, hy, -220 - frand() * 120, 60 + frand() * 80, 0.6f, 2.4f, acc);
+        }
+        break;
+    }
+}
+
+/* ---------- screens ---------- */
+static void top_bar(void)
+{
+    g_text("FLOOR I - THE EMBER CRYPT", 8, 6, 2, acc, 1);
+    char s[24]; snprintf(s, sizeof(s), "ROOM %d/%d", run.room + 1, NROOMS);
+    g_text_r(s, SW - 8, 6, 2, BONE, 1);
+}
+
+static void turn_strip(void)
+{
+    Battle *b = &run.b;
+    int L[NU], n = 0;
+    int from = b->turn_i - 1; if (from < 0) from = 0;
+    for (int i = from; i < b->norder; i++) { int u = b->order[i]; if (b->u[u].alive) L[n++] = u; }
+    if (!n) return;
+    int w = n * 24 - 4, x = SW / 2 - w / 2, y = 26;
+    for (int i = 0; i < n; i++) {
+        Unit *u = &b->u[L[i]];
+        int cur = L[i] == b->actor && i == 0 && bst != BS_INTRO && bst != BS_NEXT;
+        Col c = u->hero ? BONE : acc;
+        char s[2] = { uname(u)[0], 0 };
+        if (cur) { g_rect(x, y, 20, 20, c, 1); g_text_c(s, x + 10, y + 3, 2, INK, 1); }
+        else { g_frame(x, y, 20, 20, c, 0.8f); g_text_c(s, x + 10, y + 3, 2, c, 0.9f); }
+        x += 24;
+    }
+}
+
+static void wrap_text(const char *s, int x, int y, int maxc, int sc, Col c, float a, int line_h)
+{
+    char buf[128]; snprintf(buf, sizeof(buf), "%s", s);
+    char *p = buf;
+    while (*p) {
+        int n = (int)strlen(p);
+        if (n > maxc) { n = maxc; while (n > 0 && p[n] != ' ') n--; if (n == 0) n = maxc; }
+        char line[64]; snprintf(line, sizeof(line), "%.*s", n, p);
+        g_text(line, x, y, sc, c, a);
+        y += line_h;
+        p += n; while (*p == ' ') p++;
+    }
+}
+
+static void skill_box(int k, int x, int y, int w, const Unit *u, int sel, float a)
+{
+    static const char *LBL = "ABXY";
+    int s = u->skill[k];
+    int ready = skill_ready(u, k);
+    Col frame = sel ? BONE : col(90, 86, 76);
+    if (sel) g_rect(x, y, w, 32, acc, 0.12f);
+    g_frame(x, y, w, 32, frame, a);
+    char l[2] = { LBL[k], 0 };
+    g_text(l, x + 7, y + 6, 2, ready ? acc : DIMBONE, a);
+    g_text(SKILLS[s].name, x + 25, y + 6, 2, ready ? BONE : DIMBONE, a);
+    if (!ready) for (int i = 0; i < u->cd[k]; i++) g_rect(x + 25 + i * 9, y + 25, 6, 3, acc, a * 0.8f);
+}
+
+static void panel(void)
+{
+    Battle *b = &run.b;
+    g_rect(0, PANEL_Y, SW, 1, col(120, 114, 100), 1);
+    int a = b->actor;
+    Unit *u = &b->u[a];
+    char t[64];
+    if (bst == BS_INTRO || bst == BS_NEXT || bst == BS_TICK || bst == BS_WAIT) {
+        return;
+    }
+    if (bst == BS_WON) { g_text_c("VICTORY", SW / 2, 340, 3, acc, fminf(1, st_t * 3)); return; }
+    if (bst == BS_LOST) { g_text_c("THE PARTY HAS FALLEN", SW / 2, 340, 2, acc, fminf(1, st_t * 2)); return; }
+    if (a >= FIRST_MON) {
+        if (u->intent >= 0) {
+            const Move *mv = &MONS[u->type].mv[u->intent];
+            snprintf(t, sizeof(t), "%s", uname(u));
+            g_text(t, 10, 328, 2, acc, 1);
+            g_text(mv->name, 10, 350, 3, BONE, 1);
+        }
+        return;
+    }
+    if (inspect_on) {
+        Unit *v = &b->u[inspect_i];
+        snprintf(t, sizeof(t), "%s  %d/%d", uname(v), v->hp, v->maxhp);
+        g_text(t, 10, 327, 2, v->hero ? BONE : acc, 1);
+        char line[96] = "";
+        if (!v->hero && v->intent >= 0) {
+            const Move *mv = &MONS[v->type].mv[v->intent];
+            if (mv->dmax) snprintf(line, sizeof(line), "NEXT: %s %d-%d", mv->name, mv->dmin, mv->dmax);
+            else snprintf(line, sizeof(line), "NEXT: %s", mv->name);
+            if (v->itarget >= 0 && v->itarget < FIRST_MON) { strncat(line, " ON ", sizeof(line) - strlen(line) - 1); strncat(line, uname(&b->u[v->itarget]), sizeof(line) - strlen(line) - 1); }
+            if (mv->target == MT_ALL) strncat(line, " ON EVERYONE", sizeof(line) - strlen(line) - 1);
+        } else if (!v->hero && v->intent == -1) snprintf(line, sizeof(line), "DAZED: LOSES ITS NEXT TURN");
+        else if (v->hero) snprintf(line, sizeof(line), "%s, SPEED %d", CLASSES[v->type].role, v->spd);
+        g_text(line, 10, 345, 2, MID, 1);
+        char cl[96] = "";
+        for (int c = 0; c < NCOND; c++) if (v->cond[c]) { if (cl[0]) strncat(cl, " ", sizeof(cl) - strlen(cl) - 1); strncat(cl, COND_NAMES[c], sizeof(cl) - strlen(cl) - 1); }
+        if (!cl[0] && v->undead) snprintf(cl, sizeof(cl), "UNDEAD");
+        else if (v->undead) strncat(cl, " - UNDEAD", sizeof(cl) - strlen(cl) - 1);
+        g_text(cl, 10, 363, 2, acc, 1);
+        return;
+    }
+    if (msg_t > 0) { g_text(msg, 10, 327, 2, acc, fminf(1, msg_t * 3)); }
+    else if (bst == BS_TARGET || (bst == BS_ACT && cur_k >= 0)) {
+        g_text(SKILLS[u->skill[cur_k]].desc, 10, 327, 2, BONE, 1);
+    } else {
+        g_text(uname(u), 10, 327, 2, BONE, 1);
+        g_text("- CHOOSE A SKILL", 10 + g_text_w(uname(u), 2) + 12, 327, 2, MID, 1);
+    }
+    for (int k = 0; k < 4; k++) skill_box(k, 6 + k * 126, 346, 122, u, k == cur_k && (bst == BS_TARGET || bst == BS_ACT), bst == BS_ACT ? 0.5f : 1);
+}
+
+static void draw_stage(float dt, int with_monsters)
+{
+    memcpy(fb, bgbuf, sizeof(bgbuf));
+    art_torches(T, acc);
+    /* ambient embers rising from the torches */
+    if (frand() < dt * 14) {
+        float tx = frand() < 0.5f ? 176 : 336;
+        spawn(P_EMBER, tx + (frand() - .5f) * 8, 184, (frand() - .5f) * 10, -12 - frand() * 18, 3 + frand() * 3, 1 + frand() * 0.6f, acc);
+    }
+    if (frand() < dt * 4) spawn(P_EMBER, 60 + frand() * 400, 250, (frand() - .5f) * 6, -8 - frand() * 10, 4, 0.9f, acc);
+    Battle *b = &run.b;
+    for (int i = 0; i < FIRST_MON; i++) draw_unit(i);
+    if (with_monsters) for (int i = NU - 1; i >= FIRST_MON; i--) draw_unit(i);
+    draw_action_fx();
+    draw_parts(dt);
+    (void)b;
+}
+
+static void apply_shake(void)
+{
+    if (shake <= 0) return;
+    int dx = (int)(sinf(T * 90) * shake * 10), dy = (int)(cosf(T * 77) * shake * 6);
+    static uint32_t tmp[SW * SH];
+    memcpy(tmp, fb, sizeof(tmp));
+    for (int y = 0; y < SH; y++) {
+        int sy = y - dy; if (sy < 0) sy = 0; if (sy >= SH) sy = SH - 1;
+        for (int x = 0; x < SW; x++) { int sx = x - dx; if (sx < 0) sx = 0; if (sx >= SW) sx = SW - 1; fb[y * SW + x] = tmp[sy * SW + sx]; }
+    }
+}
+
+static void draw_battle(float dt)
+{
+    Battle *b = &run.b;
+    draw_stage(dt, 1);
+    apply_shake();
+    /* markers */
+    if (bst == BS_CHOOSE || bst == BS_TARGET) {
+        Unit *u = &b->u[b->actor];
+        tri_marker(u->x, BY - utop(u) - 36, BONE, 1);
+    }
+    if (bst == BS_TARGET) {
+        Unit *u = &b->u[b->actor];
+        int s = u->skill[cur_k];
+        Unit *t = &b->u[tgt[tgt_i]];
+        tri_marker(t->x, BY - utop(t) - (t->hero ? 36 : 40), acc, 1);
+        int lo, hi; skill_preview(&run, b->actor, s, tgt[tgt_i], &lo, &hi);
+        if (hi > 0) {
+            char p[16];
+            if (lo >= t->hp) snprintf(p, sizeof(p), "KILL"); else snprintf(p, sizeof(p), lo == hi ? "%d" : "%d-%d", lo, hi);
+            int w = g_text_w(p, 2);
+            int px = (int)t->x - w / 2; if (px + w > SW - 4) px = SW - 4 - w;
+            g_rect(px - 3, (int)(BY - utop(t) - 66), w + 6, 18, INK, 0.75f);
+            g_text(p, px, (int)(BY - utop(t) - 64), 2, WARM, 1);
+        }
+    }
+    if (inspect_on && bst == BS_CHOOSE) {
+        Unit *t = &b->u[inspect_i];
+        tri_marker(t->x, BY - utop(t) - 40, MID, 1);
+    }
+    if (bst == BS_MONPRE) {
+        Unit *u = &b->u[b->actor];
+        if (u->itarget >= 0 && u->itarget < FIRST_MON) { Unit *t = &b->u[u->itarget]; tri_marker(t->x, BY - utop(t) - 36, acc, 1); }
+    }
+    for (int i = 0; i < NU; i++) if (b->u[i].type >= 0 && (b->u[i].alive || b->u[i].hero)) draw_unit_ui(i);
+    if (bst == BS_CHOOSE || bst == BS_TARGET || bst == BS_MONPRE) draw_threats();
+    draw_floaters(dt);
+    top_bar();
+    if (bst != BS_INTRO) turn_strip();
+    panel();
+    if (bst == BS_INTRO) {
+        float a = st_t < 1.2f ? fminf(1, st_t * 3) : fmaxf(0, 1 - (st_t - 1.2f) / 0.4f);
+        g_rect(0, 120, SW, 90, INK, 0.7f * a);
+        char s[32]; snprintf(s, sizeof(s), "ROOM %d", run.room + 1);
+        const char *sub = run.kind[run.room] == ROOM_BOSS ? "THE BONE WYRM AWAKENS" : run.kind[run.room] == ROOM_ELITE ? "AN ELITE BLOCKS THE WAY" : "SOMETHING STIRS";
+        if (run.kind[run.room] == ROOM_BOSS) snprintf(s, sizeof(s), "THE LAIR");
+        g_text_c(s, SW / 2, 136, 4, BONE, a);
+        g_text_c(sub, SW / 2, 180, 2, acc, a);
+    }
+}
+
+/* title */
+static void draw_title(float dt)
+{
+    if (bg_kind != 1) { art_background(bgbuf, acc, 1); bg_kind = 1; }
+    memcpy(fb, bgbuf, sizeof(bgbuf));
+    art_torches(T, acc);
+    if (frand() < dt * 16) {
+        float tx = frand() < 0.5f ? 176 : 336;
+        spawn(P_EMBER, tx + (frand() - .5f) * 8, 184, (frand() - .5f) * 10, -12 - frand() * 18, 3 + frand() * 3, 1 + frand() * 0.6f, acc);
+    }
+    if (frand() < dt * 6) spawn(P_EMBER, 40 + frand() * 430, 260, (frand() - .5f) * 6, -10 - frand() * 10, 5, 1, acc);
+    for (int c = 0; c < 4; c++) art_hero(c, 136 + c * 80.f, 300, T + c, sinf(T * 1.2f + c) * 0.02f, 1);
+    draw_parts(dt);
+    g_text_c("BONE", SW / 2 - 2, 72, 6, BONE, 1);
+    g_text_c("AND EMBER", SW / 2, 124, 4, acc, 1);
+    g_glow(SW / 2, 140, 120, acc, 0.12f);
+    float p = 0.55f + 0.45f * sinf(T * 3);
+    g_text_c("PRESS A TO BEGIN", SW / 2, 340, 2, BONE, p);
+    g_text_c("PROTOTYPE - FLOOR I", SW / 2, 362, 2, DIMBONE, 1);
+}
+
+/* party select */
+static int is_picked(int c) { for (int i = 0; i < npicked; i++) if (picked[i] == c) return i + 1; return 0; }
+
+static void draw_party(float dt)
+{
+    if (bg_kind != 0) { art_background(bgbuf, acc, 0); bg_kind = 0; }
+    memcpy(fb, bgbuf, sizeof(bgbuf));
+    art_torches(T, acc);
+    if (frand() < dt * 10) {
+        float tx = frand() < 0.5f ? 176 : 336;
+        spawn(P_EMBER, tx + (frand() - .5f) * 8, 184, (frand() - .5f) * 10, -12 - frand() * 18, 3, 1.2f, acc);
+    }
+    draw_parts(dt);
+    g_text_c("CHOOSE THREE HEROES", SW / 2, 8, 2, acc, 1);
+    for (int c = 0; c < 4; c++) {
+        float x = 92 + c * 110.f;
+        int p = is_picked(c);
+        g_alpha = p || c == ps_cursor ? 1 : 0.55f;
+        art_hero(c, x, 270, T + c, sinf(T * 1.3f + c) * 0.02f, 1);
+        g_alpha = 1;
+        if (c == ps_cursor) tri_marker(x, 270 - art_top(1, c) - 18, acc, 1);
+        if (p) {
+            static const char *POS[3] = { "1 FRONT", "2 MIDDLE", "3 BACK" };
+            g_text_c(POS[p - 1], (int)x, 282, 2, acc, 1);
+        }
+    }
+    const ClassDef *cd = &CLASSES[ps_cursor];
+    g_rect(0, PANEL_Y - 18, SW, 1, col(120, 114, 100), 1);
+    char t[64]; snprintf(t, sizeof(t), "%s - %s", cd->name, cd->role);
+    g_text(t, 10, 310, 2, BONE, 1);
+    snprintf(t, sizeof(t), "HEALTH %d  SPEED %d", cd->hp, cd->spd);
+    g_text(t, 10, 328, 2, MID, 1);
+    char sk[64] = "";
+    for (int k = 0; k < 4; k++) { strncat(sk, SKILLS[cd->start[k]].name, sizeof(sk) - strlen(sk) - 1); if (k < 3) strncat(sk, "  ", sizeof(sk) - strlen(sk) - 1); }
+    g_text(sk, 10, 346, 2, acc, 1);
+    if (npicked == 3) g_text("START OR A: DESCEND", 10, 366, 2, BONE, 0.6f + 0.4f * sinf(T * 4));
+    else g_text("A: CHOOSE   B: UNDO", 10, 366, 2, DIMBONE, 1);
+}
+
+/* rewards */
+static void reward_texts(const Reward *w, const char **kind, char *name, int nn, char *desc, int nd)
+{
+    switch (w->type) {
+    case RW_SKILL:
+        *kind = "NEW SKILL";
+        snprintf(name, nn, "%s", SKILLS[w->skill].name);
+        snprintf(desc, nd, "FOR THE %s: %s", CLASSES[run.cls[w->hero]].name, SKILLS[w->skill].desc);
+        break;
+    case RW_RELIC:
+        *kind = "RELIC";
+        snprintf(name, nn, "%s", RELICS[w->relic].name);
+        snprintf(desc, nd, "%s", RELICS[w->relic].desc);
+        break;
+    default:
+        *kind = "CAMPFIRE";
+        snprintf(name, nn, "REST");
+        snprintf(desc, nd, "EVERY HERO HEALS 40%% OF THEIR HEALTH");
+        break;
+    }
+}
+
+static void draw_reward(float dt)
+{
+    draw_stage(dt, 0);
+    g_rect(0, 0, SW, SH, INK, 0.72f);
+    g_text_c("CHOOSE A REWARD", SW / 2, 8, 2, acc, 1);
+    for (int i = 0; i < 3; i++) {
+        int x = 8 + i * 168, y = 30, w = 160, h = 236;
+        int sel = i == rw_sel;
+        g_rect(x, y, w, h, INK, 0.85f);
+        if (sel) g_rect(x, y, w, h, acc, 0.08f);
+        g_frame(x, y, w, h, sel ? BONE : col(90, 86, 76), 1);
+        if (sel) g_frame(x + 1, y + 1, w - 2, h - 2, BONE, 0.5f);
+        const char *kind; char name[32], desc[128];
+        reward_texts(&rw[i], &kind, name, sizeof(name), desc, sizeof(desc));
+        g_text_c(kind, x + w / 2, y + 10, 2, acc, 1);
+        float cx = x + w / 2.f, cy = y + 62.f;
+        if (rw[i].type == RW_SKILL) { art_hero(run.cls[rw[i].hero], cx, cy + 28, T, 0, 0.55f); }
+        else if (rw[i].type == RW_RELIC) { g_glow(cx, cy, 30, acc, 0.35f); g_disc(cx, cy, 9, BONE, 1); g_disc(cx, cy, 4, acc, 1); g_ring(cx, cy, 14, 14, 1.2f, BONE, 0.6f); }
+        else { g_line(cx - 14, cy + 16, cx + 14, cy + 10, 3, BONE, 1); g_line(cx - 14, cy + 10, cx + 14, cy + 16, 3, BONE, 1);
+               float f = sinf(T * 9) * 2; float flp[] = { cx - 9, cy + 9, cx + 9, cy + 9, cx + 6, cy - 4, cx + f, cy - 18, cx - 6, cy - 4 }; g_poly(flp, 5, acc, 1); g_glow(cx, cy, 34, acc, 0.4f); }
+        /* the name, on two lines if it's long */
+        int ny = y + 98;
+        if (g_text_w(name, 2) <= w - 12) { g_text_c(name, x + w / 2, ny, 2, BONE, 1); ny += 26; }
+        else {
+            char a1[32]; snprintf(a1, sizeof(a1), "%s", name);
+            char *sp = strrchr(a1, ' ');
+            if (sp) { *sp = 0; g_text_c(a1, x + w / 2, ny, 2, BONE, 1); g_text_c(sp + 1, x + w / 2, ny + 17, 2, BONE, 1); }
+            ny += 43;
+        }
+        wrap_text(desc, x + 8, ny, 12, 2, MID, 1, 17);
+    }
+    for (int i = 0; i < 3; i++) {
+        Unit *h = &run.hero[i];
+        char s[32]; snprintf(s, sizeof(s), "%s %d/%d", short_name(h->type), h->hp, h->maxhp);
+        int x = 8 + i * 168;
+        g_text(s, x, 278, 2, h->hp * 2 < h->maxhp ? acc : BONE, 1);
+        g_rect(x, 296, 156, 3, col(60, 56, 50), 1);
+        g_rect(x, 296, 156 * h->hp / (h->maxhp ? h->maxhp : 1), 3, BONE, 1);
+    }
+    char rl[160] = "";
+    for (int r = 0; r < NRELIC; r++) if (run.relic[r]) { if (rl[0]) strncat(rl, ", ", sizeof(rl) - strlen(rl) - 1); strncat(rl, RELICS[r].name, sizeof(rl) - strlen(rl) - 1); }
+    if (rl[0]) wrap_text(rl, 8, 310, 41, 2, DIMBONE, 1, 16);
+    g_text_c("LEFT/RIGHT: LOOK   A: TAKE", SW / 2, 362, 2, BONE, 0.8f);
+}
+
+static void draw_replace(float dt)
+{
+    draw_stage(dt, 0);
+    g_rect(0, 0, SW, SH, INK, 0.75f);
+    const Reward *w = &rw[rw_sel];
+    Unit *h = &run.hero[w->hero];
+    char t[64]; snprintf(t, sizeof(t), "TEACH %s TO THE %s", SKILLS[w->skill].name, CLASSES[h->type].name);
+    g_text_c(t, SW / 2, 20, 2, acc, 1);
+    g_text_c(SKILLS[w->skill].desc, SW / 2, 44, 2, BONE, 1);
+    g_alpha = 1; art_hero(h->type, SW / 2, 200, T, 0, 1.1f);
+    g_text_c("WHICH SKILL DOES IT REPLACE?", SW / 2, 236, 2, MID, 1);
+    for (int k = 0; k < 4; k++) skill_box(k, 6 + k * 126, 262, 122, h, k == rep_sel, 1);
+    g_text_c(SKILLS[h->skill[rep_sel]].desc, SW / 2, 306, 2, DIMBONE, 1);
+    g_text_c("A: REPLACE   B: BACK", SW / 2, 352, 2, BONE, 0.8f);
+}
+
+static int end_won(void) { return run.kind[run.room] == ROOM_BOSS && battle_result(&run) > 0; }
+
+static void draw_end(float dt)
+{
+    draw_stage(dt, 0);
+    g_rect(0, 0, SW, SH, INK, 0.7f);
+    int won = end_won();
+    if (won) {
+        g_text_c("THE BONE WYRM FALLS", SW / 2, 70, 3, acc, 1);
+        g_text_c("THE EMBER CRYPT IS CLEAR", SW / 2, 110, 2, BONE, 1);
+    } else {
+        g_text_c("YOUR PARTY HAS FALLEN", SW / 2, 70, 3, acc, 1);
+        char s[48]; snprintf(s, sizeof(s), "IN ROOM %d OF %d", run.room + 1, NROOMS);
+        g_text_c(s, SW / 2, 110, 2, BONE, 1);
+    }
+    char s[64];
+    snprintf(s, sizeof(s), "ENEMIES DEFEATED: %d", run.kills); g_text_c(s, SW / 2, 160, 2, MID, 1);
+    snprintf(s, sizeof(s), "ROUNDS FOUGHT: %d", run.rounds); g_text_c(s, SW / 2, 182, 2, MID, 1);
+    int nr = 0; for (int r = 0; r < NRELIC; r++) nr += run.relic[r];
+    snprintf(s, sizeof(s), "RELICS FOUND: %d", nr); g_text_c(s, SW / 2, 204, 2, MID, 1);
+    g_text_c("A: A NEW DESCENT", SW / 2, 340, 2, BONE, 0.6f + 0.4f * sinf(T * 3));
+}
+
+static void draw_pause(void)
+{
+    static const char *OPT[4] = { "CONTINUE", "SOUND", "NEW RUN", "QUIT GAME" };
+    g_rect(0, 0, SW, SH, INK, 0.7f);
+    g_rect(136, 90, 240, 180, INK, 0.95f);
+    g_frame(136, 90, 240, 180, BONE, 1);
+    g_text_c("PAUSED", SW / 2, 104, 3, acc, 1);
+    for (int i = 0; i < 4; i++) {
+        char s[32];
+        if (i == 1) snprintf(s, sizeof(s), "SOUND: %s", audio_on ? "ON" : "OFF"); else snprintf(s, sizeof(s), "%s", OPT[i]);
+        int y = 146 + i * 28;
+        if (i == pause_sel) { g_rect(156, y - 5, 200, 24, acc, 0.15f); tri_marker(160, y + 9, acc, 1); }
+        g_text_c(s, SW / 2, y, 2, i == pause_sel ? BONE : MID, 1);
+    }
+}
+
+static void draw_help(void)
+{
+    static const char *L[] = {
+        "A B X Y   USE THAT SKILL",
+        "D-PAD     CHOOSE A TARGET",
+        "A         CONFIRM THE TARGET",
+        "B         CANCEL",
+        "L1 / R1   INSPECT ANYONE",
+        "START     PAUSE, SOUND, QUIT",
+        "SELECT + START   QUIT NOW",
+        "",
+        "OVER ENEMIES: THEIR NEXT MOVE",
+        "OVER HEROES: DAMAGE COMING",
+    };
+    g_rect(0, 0, SW, SH, INK, 0.85f);
+    g_text_c("CONTROLS", SW / 2, 30, 3, acc, 1);
+    for (int i = 0; i < (int)(sizeof(L) / sizeof(L[0])); i++) g_text(L[i], 60, 76 + i * 24, 2, i >= 8 ? MID : BONE, 1);
+}
+
+/* ---------- public ---------- */
+void ui_init(unsigned seed)
+{
+    srand(seed);
+    rng_seed(seed * 2654435761u + 1);
+    state = S_TITLE; fade = 1; fade_to = 0;
+}
+
+int ui_quit_requested(void) { return quit_req; }
+
+static void pause_press(int b)
+{
+    if (b == B_UP) { pause_sel = (pause_sel + 3) % 4; sfx(SFX_TICK); }
+    else if (b == B_DOWN) { pause_sel = (pause_sel + 1) % 4; sfx(SFX_TICK); }
+    else if (b == B_B || b == B_START) { paused = 0; sfx(SFX_BACK); }
+    else if (b == B_A) {
+        if (pause_sel == 0) paused = 0;
+        else if (pause_sel == 1) { audio_on = !audio_on; sfx(SFX_CONFIRM); }
+        else if (pause_sel == 2) { paused = 0; npicked = 0; go(S_PARTY); }
+        else quit_req = 1;
+    }
+}
+
+void ui_press(int b)
+{
+    if (b < 0 || b >= B_COUNT || held[b]) return;
+    held[b] = 1;
+    if (held[B_SELECT] && held[B_START]) { quit_req = 1; return; }
+    if (b == B_SELECT) { sel_hold = 0; sel_combo = 0; return; }
+    if (held[B_SELECT]) sel_combo = 1;
+    if (help_on) return;
+    if (pending_state >= 0) return;
+    if (paused) { pause_press(b); return; }
+    if (b == B_START && state != S_TITLE && !(state == S_PARTY && npicked == 3)) { paused = 1; pause_sel = 0; sfx(SFX_TICK); return; }
+    switch (state) {
+    case S_TITLE:
+        if (b == B_A || b == B_START) { sfx(SFX_CONFIRM); npicked = 0; ps_cursor = 0; go(S_PARTY); }
+        break;
+    case S_PARTY:
+        if (b == B_LEFT) { ps_cursor = (ps_cursor + 3) % 4; sfx(SFX_TICK); }
+        else if (b == B_RIGHT) { ps_cursor = (ps_cursor + 1) % 4; sfx(SFX_TICK); }
+        else if (b == B_A && npicked == 3) { sfx(SFX_CONFIRM); new_run(picked); go(S_BATTLE); }
+        else if (b == B_A) {
+            int p = is_picked(ps_cursor);
+            if (p) { for (int i = p - 1; i < npicked - 1; i++) picked[i] = picked[i + 1]; npicked--; sfx(SFX_BACK); }
+            else if (npicked < 3) { picked[npicked++] = ps_cursor; sfx(SFX_CONFIRM); }
+        }
+        else if (b == B_B && npicked > 0) { npicked--; sfx(SFX_BACK); }
+        else if (b == B_B) { go(S_TITLE); }
+        else if (b == B_START && npicked == 3) { sfx(SFX_CONFIRM); new_run(picked); go(S_BATTLE); }
+        break;
+    case S_BATTLE: battle_press(b); break;
+    case S_REWARD:
+        if (b == B_LEFT) { rw_sel = (rw_sel + 2) % 3; sfx(SFX_TICK); }
+        else if (b == B_RIGHT) { rw_sel = (rw_sel + 1) % 3; sfx(SFX_TICK); }
+        else if (b == B_A) {
+            if (rw[rw_sel].type == RW_SKILL) { state = S_REPLACE; rep_sel = 0; sfx(SFX_CONFIRM); }
+            else { reward_take(&run, &rw[rw_sel], -1); sfx(SFX_REWARD); run.room++; go(S_BATTLE); }
+        }
+        break;
+    case S_REPLACE:
+        if (b == B_LEFT) { rep_sel = (rep_sel + 3) % 4; sfx(SFX_TICK); }
+        else if (b == B_RIGHT) { rep_sel = (rep_sel + 1) % 4; sfx(SFX_TICK); }
+        else if (b == B_B) { state = S_REWARD; sfx(SFX_BACK); }
+        else if (b == B_A) { reward_take(&run, &rw[rw_sel], rep_sel); sfx(SFX_REWARD); run.room++; go(S_BATTLE); }
+        break;
+    case S_END:
+        if (b == B_A) { npicked = 0; go(S_PARTY); }
+        break;
+    }
+}
+
+void ui_release(int b)
+{
+    if (b < 0 || b >= B_COUNT || !held[b]) return;
+    held[b] = 0;
+    if (b == B_SELECT) { sel_hold = -1; help_on = 0; }
+}
+
+void ui_update(float dt)
+{
+    if (dt > 0.1f) dt = 0.1f;
+    T += dt;
+    if (sel_hold >= 0 && held[B_SELECT]) { sel_hold += dt; if (sel_hold > 0.6f && !sel_combo) help_on = 1; }
+    /* fades between screens */
+    if (fade_to > fade) { fade = fminf(fade_to, fade + dt * 4); if (fade >= 1 && pending_state >= 0) {
+            state = pending_state; pending_state = -1; fade_to = 0;
+            if (state == S_BATTLE) start_room();
+            st_t = 0;
+        } }
+    else if (fade_to < fade) fade = fmaxf(fade_to, fade - dt * 3);
+    if (shake > 0) shake = fmaxf(0, shake - dt * 1.6f);
+    if (paused || help_on) return;
+    if (state == S_BATTLE && pending_state < 0) battle_update(dt);
+    else if (state == S_BATTLE) { /* still animate while fading out */ }
+}
+
+void ui_draw(uint32_t *frame)
+{
+    static float last_T = 0;
+    float dt = T - last_T; last_T = T;
+    if (dt < 0 || dt > 0.1f) dt = 0.033f;
+    if (paused || help_on) dt = 0;
+    g_target(frame);
+    g_tf_reset(); g_alpha = 1;
+    switch (state) {
+    case S_TITLE: draw_title(dt); break;
+    case S_PARTY: draw_party(dt); break;
+    case S_BATTLE: draw_battle(dt); break;
+    case S_REWARD: draw_reward(dt); break;
+    case S_REPLACE: draw_replace(dt); break;
+    case S_END: draw_end(dt); break;
+    }
+    if (paused) draw_pause();
+    if (help_on) draw_help();
+    if (fade > 0) g_rect(0, 0, SW, SH, INK, fade);
+}
+
+/* ---------- for screenshots and tests ---------- */
+void ui_debug_start(const int cls[3], int room)
+{
+    new_run(cls);
+    run.room = room;
+    state = S_BATTLE; fade = 0; fade_to = 0; pending_state = -1;
+    start_room();
+}
+
+void ui_debug_state(int which)
+{
+    fade = 0; fade_to = 0; pending_state = -1;
+    switch (which) {
+    case 0: state = S_TITLE; break;
+    case 1: state = S_PARTY; npicked = 2; picked[0] = 0; picked[1] = 1; ps_cursor = 3; break;
+    case 2: rewards_roll(&run, rw); rw_sel = 0; state = S_REWARD; break;
+    case 3: state = S_END; break;
+    case 4: paused = 1; break;
+    case 5: help_on = 1; break;
+    case 6: paused = 0; help_on = 0; break;
+    }
+}
+
+void ui_debug_info(int *st, int *room, int *bstate) { *st = state; *room = run.room; *bstate = bst; }
