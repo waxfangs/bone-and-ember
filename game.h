@@ -31,7 +31,7 @@ typedef struct {
     int icon, fx, weight;
 } Move;
 
-enum { M_RATTLEBONES, M_RAT, M_WRAITH, M_GHOUL, M_KILN, M_WYRM, NMON };
+enum { M_RATTLEBONES, M_RAT, M_WRAITH, M_GHOUL, M_KILN, M_WYRM, M_MIMIC, NMON };
 typedef struct {
     const char *name;
     int hp, spd, undead, big, nmoves;
@@ -59,7 +59,7 @@ extern const char *COND_NAMES[NCOND];
 
 typedef struct {
     int alive, hero, type, hp, maxhp, spd, slot, big, undead;
-    int skill[4], cd[4], just_used;
+    int skill[4], cd[4], up[4], just_used;
     int cond[NCOND];
     int intent, itarget;        /* monsters: planned move and target (-1 = everyone) */
     /* drawing state, owned by the screen code */
@@ -77,14 +77,31 @@ typedef struct {
     Event ev[96]; int nev;
 } Battle;
 
-enum { ROOM_FIGHT, ROOM_ELITE, ROOM_BOSS };
-#define NROOMS 7
+/* the floor: rooms on a grid, Binding of Isaac style */
+#define MAPW 7
+#define MAPH 5
+#define MAXROOMS 16
+enum { RT_START, RT_FIGHT, RT_ELITE, RT_BOSS, RT_TREASURE, RT_SHRINE, RT_CAMPFIRE, RT_MERCHANT, RT_EVENT, RT_SECRET, NRT };
+typedef struct {
+    int x, y, type, dist;
+    int visited, seen, cleared, searched, variant;
+    int comp[4];
+} Room;
+
+enum { EVT_WELL, EVT_ADVENTURER, EVT_ORACLE, EVT_GHOUL, EVT_CANDLES, NEVT };
+enum { SHR_BLOOD, SHR_EMBER, SHR_SAINT, SHR_SKULL, NSHR };
+
 typedef struct {
     int cls[3];
     Unit hero[3];               /* kept between fights */
     int relic[NRELIC];
-    int room, kind[NROOMS], comp[NROOMS][4];
-    int rounds, kills;
+    Room rooms[MAXROOMS];
+    int nrooms, cur, secret_found;
+    int grid[MAPH][MAPW];       /* room index, or -1 */
+    int gold, rounds, kills, explored;
+    int dmg_bonus, dmg_taken, next_ward;
+    int shop_hero, shop_skill, shop_relic, shop_sold[3];
+    int fight_comp_override[4], override_on;   /* events that start a fight */
     Battle b;
 } Run;
 
@@ -111,9 +128,32 @@ int  monster_target_now(Run *r, int actor);   /* re-aims if needed */
 int  hero_at_slot(Run *r, int slot);
 
 /* rewards */
-enum { RW_SKILL, RW_RELIC, RW_REST, RW_GOLDLESS };
-typedef struct { int type, hero, skill, relic; } Reward;
-void rewards_roll(Run *r, Reward out[3]);
+enum { RW_SKILL, RW_RELIC, RW_REST, RW_GOLD };
+enum { RWK_FIGHT, RWK_ELITE, RWK_CHEST };
+typedef struct { int type, hero, skill, relic, amount; } Reward;
+void rewards_roll(Run *r, Reward out[3], int kind);
 void reward_take(Run *r, const Reward *w, int replace_slot);
+
+/* the floor */
+void floor_generate(Run *r);
+int  room_at(Run *r, int x, int y);
+int  room_neighbour(Run *r, int room, int dir);   /* 0 up 1 down 2 left 3 right; -1 = none */
+void room_enter(Run *r, int room);                 /* marks visited, reveals neighbours */
+int  room_search(Run *r);                          /* 1 = found the secret room */
+int  room_is_fight(int type);
+int  fight_gold(Run *r);
+
+/* out of combat */
+int  random_new_skill(Run *r, int hero);           /* a skill this hero doesn't have, or -1 */
+int  random_free_relic(Run *r);
+void gain_relic(Run *r, int relic);
+void heal_party(Run *r, int pct);
+void hurt_hero(Run *r, int h, int amount);         /* never below 1 */
+void upgrade_skill(Run *r, int h, int slot);
+extern const char *SHRINE_NAMES[NSHR], *SHRINE_TEXT[NSHR];
+
+/* saving */
+int  run_save(const Run *r, const char *path);
+int  run_load(Run *r, const char *path);
 
 #endif

@@ -81,37 +81,53 @@ static int fight(Run *r)
     return -1;
 }
 
+static int do_fight(Run *r, int kind)
+{
+    int res = fight(r);
+    if (res < 0) return 0;
+    battle_finish(r);
+    r->gold += fight_gold(r);
+    Reward w[3]; rewards_roll(r, w, kind);
+    int lowhp = 0; for (int h = 0; h < 3; h++) if (r->hero[h].hp * 2 < r->hero[h].maxhp) lowhp++;
+    int pick = lowhp >= 2 ? 2 : rand() % 2;
+    reward_take(r, &w[pick], rand() % 4);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     int N = argc > 1 ? atoi(argv[1]) : 4000;
     srand(7); rng_seed(99);
-    int wins = 0, died_at[NROOMS] = { 0 };
+    int wins = 0, died_elite = 0, died_boss = 0, died_fight = 0;
+    long rounds = 0, fights = 0;
     int combos[4][3] = { { 0, 1, 2 }, { 0, 1, 3 }, { 0, 2, 3 }, { 1, 2, 3 } };
     int cwin[4] = { 0 }, cn[4] = { 0 };
-    long rounds_room[NROOMS] = { 0 }, nroom[NROOMS] = { 0 };
     static Run run;
     for (int i = 0; i < N; i++) {
         int c = i % 4;
-        run_new(&run, combos[c]);
-        cn[c]++;
-        int won = 1;
-        for (run.room = 0; run.room < NROOMS; run.room++) {
+        run_new(&run, combos[c]); cn[c]++;
+        /* visit rooms nearest first, boss last */
+        int order[MAXROOMS], n = 0, boss = -1;
+        for (int d = 0; d < 12; d++) for (int k = 1; k < run.nrooms; k++) if (run.rooms[k].dist == d) { if (run.rooms[k].type == RT_BOSS) boss = k; else order[n++] = k; }
+        int alive = 1;
+        for (int j = 0; j < n && alive; j++) {
+            run.cur = order[j];
+            Room *m = &run.rooms[order[j]];
             int r0 = run.rounds;
-            int res = fight(&run);
-            rounds_room[run.room] += run.rounds - r0; nroom[run.room]++;
-            if (res < 0) { died_at[run.room]++; won = 0; break; }
-            battle_finish(&run);
-            if (run.room < NROOMS - 1) {
-                Reward w[3]; rewards_roll(&run, w);
-                int lowhp = 0; for (int h = 0; h < 3; h++) if (run.hero[h].hp * 2 < run.hero[h].maxhp) lowhp++;
-                int pick = lowhp >= 2 ? 2 : rand() % 2;
-                reward_take(&run, &w[pick], rand() % 4);
+            switch (m->type) {
+            case RT_FIGHT: alive = do_fight(&run, RWK_FIGHT); if (!alive) died_fight++; fights++; break;
+            case RT_ELITE: alive = do_fight(&run, RWK_ELITE); if (!alive) died_elite++; fights++; break;
+            case RT_TREASURE: {
+                if (m->variant) { run.override_on = 1; int cm[4] = { M_MIMIC, -1, -1, -1 }; memcpy(run.fight_comp_override, cm, sizeof(cm)); alive = do_fight(&run, RWK_FIGHT); run.override_on = 0; if (!alive) { died_fight++; break; } }
+                Reward w[3]; rewards_roll(&run, w, RWK_CHEST); reward_take(&run, &w[1], rand() % 4); break; }
+            case RT_CAMPFIRE: heal_party(&run, 40); break;
+            case RT_MERCHANT: if (run.gold >= 60 && run.shop_relic >= 0) { run.gold -= 60; gain_relic(&run, run.shop_relic); } else if (run.gold >= 20) { run.gold -= 20; heal_party(&run, 30); } break;
             }
+            rounds += run.rounds - r0;
         }
-        if (won) { wins++; cwin[c]++; }
+        if (alive && boss >= 0) { run.cur = boss; if (fight(&run) > 0) { wins++; cwin[c]++; } else died_boss++; }
     }
-    printf("win %.1f%%\n", 100.0 * wins / N);
-    for (int k = 0; k < NROOMS; k++) printf("room %d: fell %5.1f%%  avg rounds %.1f\n", k + 1, 100.0 * died_at[k] / N, nroom[k] ? (double)rounds_room[k] / nroom[k] : 0);
+    printf("win %.1f%%  fell: fights %.1f%% elite %.1f%% boss %.1f%%  avg rounds/fight %.1f\n", 100.0 * wins / N, 100.0 * died_fight / N, 100.0 * died_elite / N, 100.0 * died_boss / N, fights ? (double)rounds / fights : 0);
     const char *nm[4] = { "K R P", "K R M", "K P M", "R P M" };
     for (int c = 0; c < 4; c++) printf("%s  win %.1f%%\n", nm[c], 100.0 * cwin[c] / cn[c]);
     return 0;

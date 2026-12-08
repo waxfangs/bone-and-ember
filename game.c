@@ -2,6 +2,7 @@
  * that the screen code turns into numbers, flashes and noises. */
 #include "game.h"
 #include <string.h>
+#include <stdio.h>
 
 enum { SP_BLESS = 100 };
 
@@ -51,26 +52,29 @@ const ClassDef CLASSES[NCLASS] = {
 /*  name, target, min, max, heal, cond, turns, %, self_cond, icon, fx, weight */
 const MonType MONS[NMON] = {
     { "RATTLEBONES", 20, 4, 1, 0, 2, {
-        { "SLASH",   MT_MELEE, 3, 6, 0, -1,       0,   0, -1,       IC_ATTACK, FX_SLASH, 3 },
+        { "SLASH",   MT_MELEE, 4, 6, 0, -1,       0,   0, -1,       IC_ATTACK, FX_SLASH, 3 },
         { "BRACE",   MT_SELF,  0, 0, 0, -1,       0,   0, C_WARD,   IC_BLOCK,  FX_WARD,  1 } } },
     { "CRYPT RAT",   10, 8, 0, 0, 1, {
-        { "BITE",    MT_MELEE, 2, 3, 0, C_BLEED,  2,  50, -1,       IC_BLEED,  FX_BITE,  1 } } },
+        { "BITE",    MT_MELEE, 2, 4, 0, C_BLEED,  2,  50, -1,       IC_BLEED,  FX_BITE,  1 } } },
     { "CANDLE WRAITH",16, 5, 1, 0, 2, {
-        { "WAX BOLT",MT_ANY,   2, 4, 0, C_SCORCH, 2, 100, -1,       IC_FIRE,   FX_BOLT,  3 },
+        { "WAX BOLT",MT_ANY,   3, 4, 0, C_SCORCH, 2, 100, -1,       IC_FIRE,   FX_BOLT,  3 },
         { "WAIL",    MT_ALL,   1, 2, 0, -1,       0,   0, -1,       IC_MULTI,  FX_BLAST, 1 } } },
     { "ASH GHOUL",   32, 2, 1, 0, 2, {
-        { "MAUL",    MT_MELEE, 5, 8, 0, -1,       0,   0, -1,       IC_ATTACK, FX_SLASH, 2 },
+        { "MAUL",    MT_MELEE, 6, 8, 0, -1,       0,   0, -1,       IC_ATTACK, FX_SLASH, 2 },
         { "ROT BITE",MT_MELEE, 2, 4, 0, C_ROT,    3, 100, -1,       IC_ROT,    FX_BITE,  2 } } },
-    { "KILN KNIGHT", 50, 3, 0, 1, 3, {
+    { "KILN KNIGHT", 58, 3, 0, 1, 3, {
         { "CLEAVE",  MT_MELEE, 4, 6, 0, -1,       0,   0, -1,       IC_MULTI,  FX_SWEEP, 2 },
         { "STOKE",   MT_SELF,  0, 0, 0, -1,       0,   0, C_KINDLE, IC_BUFF,   FX_BUFF,  1 },
         { "SLAG",    MT_ANY,   3, 5, 0, C_SCORCH, 2, 100, -1,       IC_FIRE,   FX_BOLT,  1 } } },
-    { "BONE WYRM",   80, 4, 1, 2, 5, {
+    { "BONE WYRM",  100, 4, 1, 2, 5, {
         { "BITE",    MT_MELEE, 7,10, 0, -1,       0,   0, -1,       IC_ATTACK, FX_BITE,  0 },
         { "TAIL SWEEP",MT_ALL, 3, 5, 0, -1,       0,   0, -1,       IC_MULTI,  FX_SWEEP, 0 },
         { "COIL",    MT_SELF,  0, 0, 0, -1,       0,   0, C_KINDLE, IC_BUFF,   FX_BUFF,  0 },
         { "BREATH",  MT_ALL,   2, 3, 0, C_SCORCH, 2, 100, -1,       IC_FIRE,   FX_BREATH,0 },
         { "CALL BONES",MT_SELF,0, 0, 0, -1,       0,   0, -1,       IC_SUMMON, FX_BUFF,  0 } } },
+    { "MIMIC",       30, 5, 0, 0, 2, {
+        { "CHOMP",   MT_MELEE, 5, 8, 0, -1,       0,   0, -1,       IC_ATTACK, FX_BITE,  2 },
+        { "TONGUE",  MT_ANY,   2, 4, 0, C_DAZE,   1,  40, -1,       IC_DAZED,  FX_STAB,  1 } } },
 };
 
 const RelicDef RELICS[NRELIC] = {
@@ -144,19 +148,6 @@ static void init_mon(Unit *u, int type, int slot)
 }
 
 /* ---------- the run ---------- */
-static const int TIER1[][4] = { { M_RATTLEBONES, M_RATTLEBONES, -1, -1 }, { M_RAT, M_RAT, M_RAT, -1 }, { M_RATTLEBONES, M_RAT, -1, -1 }, { M_RAT, M_RATTLEBONES, M_RAT, -1 } };
-static const int TIER2[][4] = { { M_RATTLEBONES, M_WRAITH, -1, -1 }, { M_GHOUL, M_RAT, -1, -1 }, { M_RAT, M_RAT, M_WRAITH, -1 }, { M_RATTLEBONES, M_RATTLEBONES, M_WRAITH, -1 } };
-static const int TIER3[][4] = { { M_GHOUL, M_WRAITH, M_RAT, -1 }, { M_RATTLEBONES, M_RATTLEBONES, M_WRAITH, M_WRAITH }, { M_RAT, M_GHOUL, M_RAT, M_RAT }, { M_GHOUL, M_RATTLEBONES, M_WRAITH, -1 } };
-
-static void pick(int dst[4], const int (*src)[4], int n, int avoid)
-{
-    int i;
-    do i = rnd(0, n - 1); while (i == avoid && n > 1);
-    memcpy(dst, src[i], sizeof(int) * 4);
-    dst[3] = dst[3];   /* keep */
-    (void)avoid;
-}
-
 void run_new(Run *r, const int cls[3])
 {
     memset(r, 0, sizeof(*r));
@@ -165,14 +156,7 @@ void run_new(Run *r, const int cls[3])
         init_hero(&r->hero[i], cls[i]);
         r->hero[i].slot = i;
     }
-    int k = 0;
-    r->kind[k] = ROOM_FIGHT; pick(r->comp[k++], TIER1, 4, -1);
-    r->kind[k] = ROOM_FIGHT; pick(r->comp[k++], TIER1, 4, -1);
-    r->kind[k] = ROOM_FIGHT; pick(r->comp[k++], TIER2, 4, -1);
-    r->kind[k] = ROOM_FIGHT; pick(r->comp[k++], TIER2, 4, -1);
-    r->kind[k] = ROOM_ELITE; { int c[4] = { M_KILN, M_RATTLEBONES, -1, -1 }; memcpy(r->comp[k++], c, sizeof(c)); }
-    r->kind[k] = ROOM_FIGHT; pick(r->comp[k++], TIER3, 4, -1);
-    r->kind[k] = ROOM_BOSS;  { int c[4] = { M_WYRM, -1, -1, -1 }; memcpy(r->comp[k++], c, sizeof(c)); }
+    floor_generate(r);
 }
 
 void battle_start(Run *r)
@@ -186,9 +170,11 @@ void battle_start(Run *r)
         b->u[i].just_used = -1;
         if (r->relic[R_IDOL]) b->u[i].cond[C_WARD] = 1;
     }
+    if (r->next_ward) { for (int i = 0; i < 3; i++) b->u[i].cond[C_WARD] = 1; r->next_ward = 0; }
+    const int *comp = r->override_on ? r->fight_comp_override : r->rooms[r->cur].comp;
     int s = 0;
     for (int i = 0; i < 4; i++)
-        if (r->comp[r->room][i] >= 0) { init_mon(&b->u[FIRST_MON + s], r->comp[r->room][i], s); s++; }
+        if (comp[i] >= 0) { init_mon(&b->u[FIRST_MON + s], comp[i], s); s++; }
     battle_new_round(r);
 }
 
@@ -203,7 +189,7 @@ void battle_finish(Run *r)
         int i = order[k];
         Unit *u = &b->u[i];
         if (!u->alive) { u->alive = 1; u->hp = u->maxhp * 3 / 10; if (u->hp < 1) u->hp = 1; }
-        else { u->hp += u->maxhp / 10; if (u->hp > u->maxhp) u->hp = u->maxhp; }   /* catch their breath */
+        else { u->hp += u->maxhp / 20; if (u->hp > u->maxhp) u->hp = u->maxhp; }   /* catch their breath */
         memset(u->cond, 0, sizeof(u->cond));
         u->slot = k;
         r->hero[i] = *u;
@@ -443,7 +429,8 @@ static int base_damage(Run *r, int actor, int s, int t, int roll, int *crit)
 {
     const Skill *sk = &SKILLS[s];
     Battle *b = B(r);
-    float d = (float)roll + (r->relic[R_WHET] ? 1 : 0);
+    float d = (float)roll + (r->relic[R_WHET] ? 1 : 0) + r->dmg_bonus;
+    for (int k = 0; k < 4; k++) if (b->u[actor].skill[k] == s) d += b->u[actor].up[k] * 2;
     if (sk->special == SP_VS_CRACKED && b->u[t].cond[C_CRACK]) d += sk->bonus;
     if (sk->special == SP_VS_UNDEAD && b->u[t].undead) d += sk->bonus;
     if (sk->special == SP_VS_SCORCHED && b->u[t].cond[C_SCORCH]) d += sk->bonus;
@@ -493,7 +480,7 @@ void hero_act(Run *r, int a, int s, int target)
                 }
             }
         }
-        if (sk->heal) heal(r, a, t, sk->heal);
+        if (sk->heal) heal(r, a, t, sk->heal + (slot >= 0 ? u->up[slot] * 3 : 0));
         if (sk->special == SP_CLEANSE) {
             int had = 0;
             for (int c = C_SCORCH; c <= C_CRACK; c++) if (b->u[t].cond[c]) { had = 1; b->u[t].cond[c] = 0; }
@@ -549,7 +536,7 @@ void monster_act(Run *r, int a)
     for (int i = 0; i < n; i++) {
         int t = T[i];
         if (mv->dmax > 0) {
-            float d = (float)rnd(mv->dmin, mv->dmax);
+            float d = (float)rnd(mv->dmin, mv->dmax) + r->dmg_taken;
             if (u->cond[C_KINDLE]) d *= 1.5f;
             if (b->u[t].cond[C_CRACK]) d *= 1.5f;
             if (hurt(r, a, t, (int)(d + .5f), 0) > 0) dealt = 1;
@@ -566,49 +553,263 @@ void monster_act(Run *r, int a)
 /* ---------- rewards ---------- */
 static int has_skill(const Unit *u, int s) { for (int k = 0; k < 4; k++) if (u->skill[k] == s) return 1; return 0; }
 
-void rewards_roll(Run *r, Reward out[3])
+int random_new_skill(Run *r, int h)
+{
+    const ClassDef *c = &CLASSES[r->cls[h]];
+    int opts[3], n = 0;
+    for (int i = 0; i < 3; i++) if (!has_skill(&r->hero[h], c->extra[i])) opts[n++] = c->extra[i];
+    return n ? opts[rnd(0, n - 1)] : -1;
+}
+
+int random_free_relic(Run *r)
+{
+    int f[NRELIC], n = 0;
+    for (int i = 0; i < NRELIC; i++) if (!r->relic[i]) f[n++] = i;
+    return n ? f[rnd(0, n - 1)] : -1;
+}
+
+void rewards_roll(Run *r, Reward out[3], int kind)
 {
     memset(out, 0, sizeof(Reward) * 3);
     /* a new skill for one hero */
-    int tries = 0, found = 0;
-    while (tries++ < 30 && !found) {
-        int h = rnd(0, 2);
-        const ClassDef *c = &CLASSES[r->cls[h]];
-        int s = c->extra[rnd(0, 2)];
-        if (!has_skill(&r->hero[h], s)) { out[0].type = RW_SKILL; out[0].hero = h; out[0].skill = s; found = 1; }
+    int found = 0;
+    for (int tries = 0; tries < 12 && !found; tries++) {
+        int h = rnd(0, 2), s = random_new_skill(r, h);
+        if (s >= 0) { out[0].type = RW_SKILL; out[0].hero = h; out[0].skill = s; found = 1; }
     }
-    /* a relic */
-    int free_[NRELIC], nf = 0;
-    for (int i = 0; i < NRELIC; i++) if (!r->relic[i]) free_[nf++] = i;
-    if (nf) { out[1].type = RW_RELIC; out[1].relic = free_[rnd(0, nf - 1)]; }
-    else { out[1].type = RW_REST; }
-    if (!found) {
-        if (nf > 1) { out[0].type = RW_RELIC; do out[0].relic = free_[rnd(0, nf - 1)]; while (out[0].relic == out[1].relic); }
-        else out[0].type = RW_REST;
-    }
-    out[2].type = RW_REST;
+    if (!found) { out[0].type = RW_GOLD; out[0].amount = 25; }
+    /* a relic (always from elites and chests, sometimes after a fight) */
+    int rel = random_free_relic(r);
+    if (rel >= 0 && (kind != RWK_FIGHT || rnd(1, 100) <= 30)) { out[1].type = RW_RELIC; out[1].relic = rel; }
+    else { out[1].type = RW_GOLD; out[1].amount = kind == RWK_FIGHT ? 20 : 35; }
+    if (kind == RWK_CHEST) { out[2].type = RW_GOLD; out[2].amount = 30; }
+    else out[2].type = RW_REST;
 }
 
 void reward_take(Run *r, const Reward *w, int replace_slot)
 {
     switch (w->type) {
     case RW_SKILL:
-        if (replace_slot >= 0 && replace_slot < 4) r->hero[w->hero].skill[replace_slot] = w->skill;
+        if (replace_slot >= 0 && replace_slot < 4) { r->hero[w->hero].skill[replace_slot] = w->skill; r->hero[w->hero].up[replace_slot] = 0; }
         break;
-    case RW_RELIC:
-        r->relic[w->relic] = 1;
-        for (int i = 0; i < 3; i++) {
-            Unit *h = &r->hero[i];
-            if (w->relic == R_RING) { h->maxhp += 4; h->hp += 4; }
-            if (w->relic == R_CROWN) { h->maxhp = h->maxhp * 85 / 100; if (h->hp > h->maxhp) h->hp = h->maxhp; }
+    case RW_RELIC: gain_relic(r, w->relic); break;
+    case RW_REST: heal_party(r, 40); break;
+    case RW_GOLD: r->gold += w->amount; break;
+    }
+}
+
+void gain_relic(Run *r, int relic)
+{
+    if (relic < 0 || r->relic[relic]) return;
+    r->relic[relic] = 1;
+    for (int i = 0; i < 3; i++) {
+        Unit *h = &r->hero[i];
+        if (relic == R_RING) { h->maxhp += 4; h->hp += 4; }
+        if (relic == R_CROWN) { h->maxhp = h->maxhp * 85 / 100; if (h->hp > h->maxhp) h->hp = h->maxhp; }
+    }
+}
+
+void heal_party(Run *r, int pct)
+{
+    for (int i = 0; i < 3; i++) {
+        Unit *h = &r->hero[i];
+        h->hp += (h->maxhp * pct + 99) / 100;
+        if (h->hp > h->maxhp) h->hp = h->maxhp;
+    }
+}
+
+void hurt_hero(Run *r, int h, int amount)
+{
+    Unit *u = &r->hero[h];
+    u->hp -= amount;
+    if (u->hp < 1) u->hp = 1;
+}
+
+void upgrade_skill(Run *r, int h, int slot) { if (r->hero[h].up[slot] < 1) r->hero[h].up[slot]++; }
+
+/* ---------- the floor ---------- */
+static const int DX[4] = { 0, 0, -1, 1 }, DY[4] = { -1, 1, 0, 0 };
+
+int room_at(Run *r, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= MAPW || y >= MAPH) return -1;
+    return r->grid[y][x];
+}
+
+int room_neighbour(Run *r, int room, int dir)
+{
+    Room *m = &r->rooms[room];
+    int n = room_at(r, m->x + DX[dir], m->y + DY[dir]);
+    if (n < 0) return -1;
+    /* the secret room only connects once it has been found */
+    if ((r->rooms[n].type == RT_SECRET || m->type == RT_SECRET) && !r->secret_found) return -1;
+    return n;
+}
+
+int room_is_fight(int t) { return t == RT_FIGHT || t == RT_ELITE || t == RT_BOSS; }
+
+static int occupied_neighbours(Run *r, int x, int y)
+{
+    int n = 0;
+    for (int d = 0; d < 4; d++) if (room_at(r, x + DX[d], y + DY[d]) >= 0) n++;
+    return n;
+}
+
+static const int TIER1[][4] = { { M_RATTLEBONES, M_RATTLEBONES, -1, -1 }, { M_RAT, M_RAT, M_RAT, -1 }, { M_RATTLEBONES, M_RAT, -1, -1 }, { M_RAT, M_RATTLEBONES, M_RAT, -1 } };
+static const int TIER2[][4] = { { M_RATTLEBONES, M_WRAITH, -1, -1 }, { M_GHOUL, M_RAT, -1, -1 }, { M_RAT, M_RAT, M_WRAITH, -1 }, { M_RATTLEBONES, M_RATTLEBONES, M_WRAITH, -1 } };
+static const int TIER3[][4] = { { M_GHOUL, M_WRAITH, M_RAT, -1 }, { M_RATTLEBONES, M_RATTLEBONES, M_WRAITH, M_WRAITH }, { M_RAT, M_GHOUL, M_RAT, M_RAT }, { M_GHOUL, M_RATTLEBONES, M_WRAITH, -1 } };
+
+void floor_generate(Run *r)
+{
+    const int WANT = 14;
+    for (;;) {
+        for (int y = 0; y < MAPH; y++) for (int x = 0; x < MAPW; x++) r->grid[y][x] = -1;
+        memset(r->rooms, 0, sizeof(r->rooms));
+        int sx = MAPW / 2, sy = MAPH / 2;
+        r->grid[sy][sx] = 0; r->rooms[0].x = sx; r->rooms[0].y = sy; r->nrooms = 1;
+        /* grow: a new room may only touch one existing room, so the floor branches */
+        for (int guard = 0; guard < 4000 && r->nrooms < WANT; guard++) {
+            int from = rnd(0, r->nrooms - 1), d = rnd(0, 3);
+            int x = r->rooms[from].x + DX[d], y = r->rooms[from].y + DY[d];
+            if (x < 0 || y < 0 || x >= MAPW || y >= MAPH || r->grid[y][x] >= 0) continue;
+            if (occupied_neighbours(r, x, y) > 1) continue;
+            int i = r->nrooms++;
+            r->rooms[i].x = x; r->rooms[i].y = y; r->grid[y][x] = i;
         }
-        break;
-    case RW_REST:
-        for (int i = 0; i < 3; i++) {
-            Unit *h = &r->hero[i];
-            h->hp += h->maxhp * 40 / 100;
-            if (h->hp > h->maxhp) h->hp = h->maxhp;
+        if (r->nrooms < WANT) continue;
+        /* distances from the start */
+        int q[MAXROOMS], qh = 0, qt = 0;
+        for (int i = 0; i < r->nrooms; i++) r->rooms[i].dist = -1;
+        r->rooms[0].dist = 0; q[qt++] = 0;
+        while (qh < qt) {
+            int c = q[qh++];
+            for (int d = 0; d < 4; d++) {
+                int n = room_at(r, r->rooms[c].x + DX[d], r->rooms[c].y + DY[d]);
+                if (n >= 0 && r->rooms[n].dist < 0) { r->rooms[n].dist = r->rooms[c].dist + 1; q[qt++] = n; }
+            }
         }
+        /* dead ends, furthest first */
+        int dead[MAXROOMS], nd = 0;
+        for (int i = 1; i < r->nrooms; i++) if (occupied_neighbours(r, r->rooms[i].x, r->rooms[i].y) == 1) dead[nd++] = i;
+        if (nd < 4) continue;
+        for (int i = 1; i < nd; i++)
+            for (int j = i; j > 0 && r->rooms[dead[j]].dist > r->rooms[dead[j - 1]].dist; j--) { int t = dead[j]; dead[j] = dead[j - 1]; dead[j - 1] = t; }
+        if (r->rooms[dead[0]].dist < 4) continue;
+        for (int i = 0; i < r->nrooms; i++) r->rooms[i].type = -1;
+        r->rooms[0].type = RT_START;
+        r->rooms[dead[0]].type = RT_BOSS;
+        /* special rooms like dead ends */
+        static const int specials[] = { RT_TREASURE, RT_MERCHANT, RT_SHRINE, RT_TREASURE };
+        int k = 1;
+        for (int s = 0; s < 4; s++) {
+            if (k < nd) { r->rooms[dead[k++]].type = specials[s]; continue; }
+            for (int c = 0; c < 200; c++) { int i = rnd(1, r->nrooms - 1); if (r->rooms[i].type < 0) { r->rooms[i].type = specials[s]; break; } }
+        }
+        /* the elite: far from the start, but not the boss */
+        int elite = -1;
+        for (int i = 1; i < r->nrooms; i++) if (r->rooms[i].type < 0 && r->rooms[i].dist >= 3 && (elite < 0 || rnd(0, 1))) elite = i;
+        if (elite < 0) continue;
+        r->rooms[elite].type = RT_ELITE;
+        static const int rest[] = { RT_CAMPFIRE, RT_EVENT };
+        for (int s = 0; s < 2; s++)
+            for (int c = 0; c < 200; c++) { int i = rnd(1, r->nrooms - 1); if (r->rooms[i].type < 0) { r->rooms[i].type = rest[s]; break; } }
+        for (int i = 1; i < r->nrooms; i++) if (r->rooms[i].type < 0) r->rooms[i].type = RT_FIGHT;
+        /* the secret room: an empty spot touching two or more rooms, away from the boss */
+        int sxs[MAPW * MAPH], sys[MAPW * MAPH], ns = 0;
+        for (int y = 0; y < MAPH; y++) for (int x = 0; x < MAPW; x++) {
+            if (r->grid[y][x] >= 0 || occupied_neighbours(r, x, y) < 2) continue;
+            int near_boss = 0;
+            for (int d = 0; d < 4; d++) { int n = room_at(r, x + DX[d], y + DY[d]); if (n >= 0 && r->rooms[n].type == RT_BOSS) near_boss = 1; }
+            if (!near_boss) { sxs[ns] = x; sys[ns] = y; ns++; }
+        }
+        if (ns == 0) continue;
+        int pick = rnd(0, ns - 1), si = r->nrooms++;
+        r->rooms[si].x = sxs[pick]; r->rooms[si].y = sys[pick]; r->rooms[si].type = RT_SECRET; r->rooms[si].dist = 9;
+        r->grid[sys[pick]][sxs[pick]] = si;
         break;
     }
+    /* what lives in each room */
+    for (int i = 0; i < r->nrooms; i++) {
+        Room *m = &r->rooms[i];
+        for (int k = 0; k < 4; k++) m->comp[k] = -1;
+        if (m->type == RT_FIGHT) {
+            const int (*src)[4] = m->dist <= 2 ? TIER1 : m->dist <= 4 ? TIER2 : TIER3;
+            memcpy(m->comp, src[rnd(0, 3)], sizeof(m->comp));
+        } else if (m->type == RT_ELITE) { m->comp[0] = M_KILN; m->comp[1] = M_RATTLEBONES; }
+        else if (m->type == RT_BOSS) m->comp[0] = M_WYRM;
+        else if (m->type == RT_EVENT) m->variant = rnd(0, NEVT - 1);
+        else if (m->type == RT_SHRINE) m->variant = rnd(0, NSHR - 1);
+        else if (m->type == RT_TREASURE) m->variant = rnd(1, 100) <= 18;   /* 1 = a mimic */
+    }
+    /* the merchant's stock */
+    r->shop_hero = rnd(0, 2);
+    r->shop_skill = random_new_skill(r, r->shop_hero);
+    r->shop_relic = random_free_relic(r);
+    memset(r->shop_sold, 0, sizeof(r->shop_sold));
+    room_enter(r, 0);
+    r->rooms[0].cleared = 1;
+}
+
+void room_enter(Run *r, int i)
+{
+    Room *m = &r->rooms[i];
+    if (!m->visited) r->explored++;
+    m->visited = m->seen = 1;
+    r->cur = i;
+    for (int d = 0; d < 4; d++) { int n = room_neighbour(r, i, d); if (n >= 0) r->rooms[n].seen = 1; }
+}
+
+int room_search(Run *r)
+{
+    Room *m = &r->rooms[r->cur];
+    if (m->searched) return -1;
+    m->searched = 1;
+    if (r->secret_found) return 0;
+    for (int d = 0; d < 4; d++) {
+        int n = room_at(r, m->x + DX[d], m->y + DY[d]);
+        if (n >= 0 && r->rooms[n].type == RT_SECRET) { r->secret_found = 1; r->rooms[n].seen = 1; return 1; }
+    }
+    return 0;
+}
+
+int fight_gold(Run *r)
+{
+    Room *m = &r->rooms[r->cur];
+    if (r->override_on) return rnd(8, 14);
+    if (m->type == RT_ELITE) return rnd(28, 36);
+    return rnd(8, 12) + m->dist * 2;
+}
+
+const char *SHRINE_NAMES[NSHR] = { "THE BLOOD ALTAR", "THE EMBER IDOL", "THE SILENT SAINT", "THE HUNGRY SKULL" };
+const char *SHRINE_TEXT[NSHR] = {
+    "OFFER BLOOD: EVERY HERO GAINS 5 MAX HEALTH, BUT LOSES 8 HEALTH NOW.",
+    "TOUCH THE IDOL: YOUR HEROES DEAL 1 MORE DAMAGE, BUT TAKE 1 MORE TOO.",
+    "KNEEL: THE PARTY IS FULLY HEALED, BUT THE SAINT TAKES ALL YOUR GOLD.",
+    "FEED IT: GAIN A RELIC, BUT ONE HERO LOSES A QUARTER OF THEIR MAX HEALTH.",
+};
+
+/* ---------- saving ---------- */
+typedef struct { char magic[4]; int version, size; } SaveHead;
+
+int run_save(const Run *r, const char *path)
+{
+    char tmp[256]; snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return 0;
+    SaveHead h = { { 'B', 'A', 'E', '1' }, 2, (int)sizeof(Run) };
+    int ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(r, sizeof(Run), 1, f) == 1;
+    ok = (fclose(f) == 0) && ok;
+    if (!ok) { remove(tmp); return 0; }
+    return rename(tmp, path) == 0;
+}
+
+int run_load(Run *r, const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    SaveHead h;
+    int ok = fread(&h, sizeof(h), 1, f) == 1 && !memcmp(h.magic, "BAE1", 4) && h.version == 2 && h.size == (int)sizeof(Run);
+    if (ok) ok = fread(r, sizeof(Run), 1, f) == 1;
+    fclose(f);
+    return ok;
 }

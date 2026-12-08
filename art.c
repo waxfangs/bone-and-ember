@@ -338,6 +338,33 @@ static void wyrm(float t)
     g_glow(hx - 34, hy + 4, 22, ACC, 0.22f + 0.1f * sinf(t * 4));
 }
 
+static void mimic(float t)
+{
+    float o = 4 + sinf(t * 2.3f) * 3;   /* the lid breathes */
+    /* the chest body */
+    float bd[] = { -24, 0, 24, 0, 24, -26, -24, -26 };
+    g_poly(bd, 4, FIG, 1);
+    g_line(-24, -13, 24, -13, 1, INK, 0.7f);
+    g_line(-14, 0, -14, -26, 1.4f, INK, 0.8f);
+    g_line(14, 0, 14, -26, 1.4f, INK, 0.8f);
+    /* the lid, tipped open */
+    float ld[] = { -26, -30 - o, 22, -28, 24, -34, -24, -44 - o };
+    g_poly(ld, 4, FIG, 1);
+    g_line(-14, -40 - o * 0.8f, 12, -32, 1.2f, INK, 0.8f);
+    /* the mouth: dark, teeth, a tongue */
+    float mo[] = { -24, -27, 23, -27, 21, -29, -24, -29 - o };
+    g_poly(mo, 4, INK, 1);
+    for (int k = 0; k < 6; k++) {
+        float x = -21 + k * 7.5f;
+        float tt[] = { x - 2.5f, -26.5f, x + 2.5f, -26.5f, x, -21.5f };
+        g_poly(tt, 3, FIG, 1);
+    }
+    g_line(-20, -26, -30, -14 + sinf(t * 4) * 3, 2.4f, ACC, 0.9f);
+    g_glow(-10, -34 - o * 0.6f, 3, ACC, 1);
+    g_glow(-2, -33 - o * 0.5f, 3, ACC, 1);
+    g_glow(-6, -30, 18, ACC, 0.25f);
+}
+
 void art_monster(int type, float x, float by, float t, float lean, float scale)
 {
     g_tf(x, by, scale, lean);
@@ -348,6 +375,7 @@ void art_monster(int type, float x, float by, float t, float lean, float scale)
     case M_GHOUL: ghoul(t); break;
     case M_KILN: kiln(t); break;
     case M_WYRM: wyrm(t); break;
+    case M_MIMIC: mimic(t); break;
     }
     g_tf_reset();
 }
@@ -355,14 +383,14 @@ void art_monster(int type, float x, float by, float t, float lean, float scale)
 float art_top(int hero, int type)
 {
     if (hero) { static const float h[4] = { 104, 84, 100, 82 }; return h[type]; }
-    static const float m[NMON] = { 100, 28, 118, 74, 112, 150 };
+    static const float m[NMON] = { 100, 28, 118, 74, 112, 150, 52 };
     return m[type];
 }
 
 float art_halfwidth(int hero, int type)
 {
     if (hero) return 24;
-    static const float m[NMON] = { 22, 26, 22, 28, 34, 60 };
+    static const float m[NMON] = { 22, 26, 22, 28, 34, 60, 26 };
     return m[type];
 }
 

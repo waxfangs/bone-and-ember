@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
     setvbuf(stdout, NULL, _IOLBF, 0);
-    printf("Bone and Ember - prototype 1\n");
+    printf("Bone and Ember - prototype 2\n");
     load_config();
     load_settings();
 

@@ -17,5 +17,6 @@ int  ui_quit_requested(void);
 void ui_debug_start(const int cls[3], int room);
 void ui_debug_state(int which);
 void ui_debug_info(int *st, int *room, int *bstate);
+void ui_debug_scene(int type, int variant);
 
 #endif
