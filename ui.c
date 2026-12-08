@@ -81,7 +81,7 @@ static void say(const char *s) { snprintf(msg, sizeof(msg), "%s", s); msg_t = 1.
 /* ---------- positions ---------- */
 static float slot_x(const Unit *u)
 {
-    if (u->hero) return 168.f - u->slot * 56.f;
+    if (u->hero) return 190.f - u->slot * 70.f;
     if (u->big == 2) return 430.f;
     return 326.f + u->slot * 54.f;
 }
@@ -438,7 +438,7 @@ static void draw_unit(int i)
     float lean = sinf(T * 1.4f + i * 1.7f) * 0.025f + u->lunge * 0.12f * (u->hero ? 1 : -1);
     g_alpha = a;
     FIG = mixc(BONE, acc, u->flash);
-    if (u->hero) art_hero(u->type, x, by, T + i, lean, 1);
+    if (u->hero) art_hero_pose(u->type, x, by, T + i * 0.7f, (bst == BS_ACT && i == act_actor) ? u->lunge : 0, 1);
     else art_monster(u->type, x, by, T + i * 1.3f, lean, uscale(u));
     FIG = BONE;
     g_alpha = 1;
@@ -868,7 +868,7 @@ static void draw_title(float dt)
         spawn(P_EMBER, tx + (frand() - .5f) * 8, 184, (frand() - .5f) * 10, -12 - frand() * 18, 3 + frand() * 3, 1 + frand() * 0.6f, acc);
     }
     if (frand() < dt * 6) spawn(P_EMBER, 40 + frand() * 430, 260, (frand() - .5f) * 6, -10 - frand() * 10, 5, 1, acc);
-    for (int c = 0; c < 4; c++) art_hero(c, 136 + c * 80.f, 290, T + c, sinf(T * 1.2f + c) * 0.02f, 1);
+    for (int c = 0; c < 4; c++) art_hero(c, 106 + c * 100.f, 290, T + c * 0.6f, 0, 1);
     draw_parts(dt);
     g_text_c("BONE", SW / 2 - 2, 64, 6, BONE, 1);
     g_text_c("AND EMBER", SW / 2, 116, 4, acc, 1);
@@ -884,7 +884,7 @@ static void draw_title(float dt)
         float p = 0.55f + 0.45f * sinf(T * 3);
         g_text_c("PRESS A TO BEGIN", SW / 2, 328, 2, BONE, p);
     }
-    g_text_c("PROTOTYPE 3", SW / 2, 366, 2, DIMBONE, 0.7f);
+    g_text_c("PROTOTYPE 4", SW / 2, 366, 2, DIMBONE, 0.7f);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1088,7 +1088,7 @@ static void draw_party(float dt)
     g_text_c("CHOOSE THREE HEROES", SW / 2, 8, 2, acc, 1);
     int L[NCLASS], n = avail_list(L);
     if (ps_cursor >= n) ps_cursor = 0;
-    float sp = n <= 4 ? 110.f : 470.f / n, sc = n <= 5 ? 1.f : 0.86f;
+    float sp = n <= 4 ? 112.f : 480.f / n, sc = n <= 4 ? 1.f : n <= 5 ? 0.85f : n <= 6 ? 0.78f : 0.7f;
     for (int i = 0; i < n; i++) {
         int c = L[i];
         float x = SW / 2.f - (n - 1) * sp / 2 + i * sp;
@@ -1664,8 +1664,8 @@ static void draw_scene(float dt)
     art_torches(T, acc);
     for (int i = 0; i < 3; i++) {
         Unit *h = &run.hero[i];
-        float x = 168.f - h->slot * 56.f;
-        art_hero(h->type, x, 262, T + i, sinf(T * 1.4f + i * 1.7f) * 0.025f, 1);
+        float x = 190.f - h->slot * 70.f;
+        art_hero(h->type, x, 262, T + i * 0.7f, 0, 1);
         char s[8]; snprintf(s, sizeof(s), "%d", h->hp);
         g_text_c(s, (int)x, 272, 2, h->hp * 3 < h->maxhp ? acc : BONE, 1);
     }
@@ -1961,6 +1961,8 @@ static void map_press(int b)
 /* ------------------------------------------------------------------ */
 void ui_init(unsigned seed)
 {
+    static int drawn;
+    if (!drawn) { heroes_init(); drawn = 1; }
     srand(seed);
     rng_seed(seed * 2654435761u + 1);
     state = S_TITLE; fade = 1; fade_to = 0;

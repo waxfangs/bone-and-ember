@@ -183,9 +183,12 @@ void g_frame(int x, int y, int w, int h, Col c, float a)
     g_rect(x, y + 1, 1, h - 2, c, a); g_rect(x + w - 1, y + 1, 1, h - 2, c, a);
 }
 
+void (*g_glow_hook)(float X, float Y, float r, Col c, float a);
+
 void g_glow(float cx, float cy, float r, Col c, float a)
 {
     float X, Y; tp(cx, cy, &X, &Y); r *= T_s;
+    if (g_glow_hook) { g_glow_hook(X, Y, r, c, a * g_alpha); return; }
     int bx0 = clampi((int)(X - r), 0, SW - 1), bx1 = clampi((int)(X + r), 0, SW - 1);
     int by0 = clampi((int)(Y - r), 0, SH - 1), by1 = clampi((int)(Y + r), 0, SH - 1);
     float ir2 = 1.f / (r * r);

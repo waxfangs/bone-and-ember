@@ -1,4 +1,4 @@
-BONE AND EMBER - prototype 3 (Lantern Hill)
+BONE AND EMBER - prototype 4 (new heroes)
 
 Install: copy BoneAndEmber.sh, BoneAndEmber.sh.keys and the boneandember
 folder into roms/ports on the SD card, then refresh the games list.

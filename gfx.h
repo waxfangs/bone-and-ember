@@ -34,6 +34,7 @@ void g_outline(const float *xy, int n, float w, Col c, float a);
 void g_rect(int x, int y, int w, int h, Col c, float a);
 void g_frame(int x, int y, int w, int h, Col c, float a);
 void g_glow(float cx, float cy, float r, Col c, float a);   /* additive light */
+extern void (*g_glow_hook)(float X, float Y, float r, Col c, float a);   /* catches glows instead of drawing them */
 
 int  g_text_w(const char *s, int sc);
 void g_text(const char *s, int x, int y, int sc, Col c, float a);

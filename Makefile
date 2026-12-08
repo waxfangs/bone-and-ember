@@ -7,7 +7,7 @@ ifeq ($(shell uname -m),aarch64)
 CFLAGS += -mcpu=cortex-a53
 endif
 
-SRC = main.c ui.c game.c gfx.c art.c audio.c
+SRC = main.c ui.c game.c gfx.c art.c heroes.c audio.c
 HDR = ui.h game.h gfx.h art.h audio.h
 
 boneandember: $(SRC) $(HDR)

@@ -97,186 +97,6 @@ void art_torches(float t, Col acc)
 }
 
 /* ------------------------------------------------------------------ */
-/* heroes                                                               */
-/* ------------------------------------------------------------------ */
-static void knight(float t)
-{
-    float sw = sinf(t * 1.7f) * 2;   /* the sword drifts a little */
-    POLY(-12, 0, 12, 0, 10, -44, 15, -60, 0, -68, -15, -60, -10, -44);
-    g_ellipse(0, -78, 9, 10, FIG, 1);
-    g_line(-6, -79.5f, 6, -79.5f, 3, INK, 1);
-    g_line(0, -60, 0, -6, 1.2f, INK, 1);
-    g_line(-10, -44, 10, -44, 1, INK, 1);
-    POLY(-28, -66, -14, -66, -14, -34, -21, -26, -28, -34);
-    g_line(-21, -62, -21, -32, 1.4f, INK, 1);
-    g_line(-26, -52, -16, -52, 1.4f, INK, 1);
-    g_line(12, -40, 38 + sw * 0.3f, -104 + sw, 3, ACC, 1);
-    g_line(6, -46, 18, -36, 2, FIG, 1);   /* crossguard */
-    g_glow(25, -72, 26, ACC, 0.32f);
-    g_glow(38 + sw * 0.3f, -104 + sw, 8, ACC, 0.9f);
-}
-
-static void rogue(float t)
-{
-    POLY(-11, 0, 11, 0, 13, -48, 0, -82, -13, -48);
-    POLYC(INK, -6, -58, 6, -58, 0, -72);
-    g_line(-5, -30, 5, -4, 1, INK, 1);
-    g_line(5, -30, -5, -4, 1, INK, 1);
-    g_line(-11, -46, 11, -46, 0.8f, INK, 0.8f);
-    float bl = 0.6f + 0.4f * sinf(t * 3.3f);
-    g_glow(-2.2f, -62, 2.6f, ACC, 1.0f);
-    g_glow(2.2f, -62, 2.6f, ACC, 1.0f);
-    g_line(12, -34, 26, -48, 1.8f, FIG, 1);
-    g_line(-12, -34, -26, -48, 1.8f, FIG, 1);
-    g_line(9, -37, 14, -32, 1.6f, FIG, 1);
-    g_line(-9, -37, -14, -32, 1.6f, FIG, 1);
-    g_glow(26, -48, 3, ACC, 0.6f * bl);
-}
-
-static void priest(float t)
-{
-    POLY(-15, 0, 15, 0, 9, -54, -9, -54);
-    g_ellipse(0, -64, 9, 10, FIG, 1);
-    g_line(-22, 0, -22, -92, 1.8f, FIG, 1);
-    g_line(-1.5f, -46, -1.5f, -18, 3, INK, 1);
-    g_line(-7, -36, 7, -36, 3, INK, 1);
-    g_arc(0, -64, 9, 10, 200, 340, 1.5f, INK, 1);
-    g_line(-26, -92, -18, -92, 1.4f, FIG, 1);
-    float f = 0.9f + 0.1f * sinf(t * 5.3f);
-    g_ring(-22, -98, 4, 5, 1.2f, FIG, 1);
-    g_glow(-22, -98, 30 * f, WARM, 0.45f);
-    g_glow(-22, -98, 6, WARM, 1.0f);
-}
-
-static void mage(float t)
-{
-    POLY(-17, 0, 17, 0, 10, -38, 8, -56, 2, -76, -4, -80, -8, -58, -11, -38);
-    g_ellipse(1, -60, 5, 7, INK, 1);
-    g_glow(-0.8f, -61, 2.2f, ACC, 1); g_glow(2.8f, -61, 2.2f, ACC, 1);
-    g_line(-14, -14, 14, -14, 0.8f, INK, 0.7f);
-    g_line(-10, -36, 10, -36, 1.2f, INK, 1);
-    /* sleeve reaching forward, flame in the hand */
-    g_line(6, -44, 20, -50, 5, FIG, 1);
-    g_disc(21, -50, 2.5f, FIG, 1);
-    float f = sinf(t * 8.3f) * 1.5f, g2 = sinf(t * 5.1f + 1);
-    float fl[] = { 18, -54, 26, -54, 24.5f + g2, -63, 22 + f, -72, 19.5f - g2 * 0.5f, -62 };
-    g_poly(fl, 5, ACC, 1);
-    g_glow(22, -58, 22, ACC, 0.45f);
-    g_glow(22, -57, 4, WARM, 1);
-    for (int k = 0; k < 3; k++) {
-        float ph = fmodf(t * 0.8f + k * 0.33f, 1.f);
-        g_glow(22 + sinf(t * 3 + k * 2) * 4, -66 - ph * 22, 1.6f, ACC, 1 - ph);
-    }
-}
-
-/* ------------------------------------------------------------------ */
-/* the heroes you unlock                                                */
-/* ------------------------------------------------------------------ */
-static void ranger(float t)
-{
-    /* quiver on the back */
-    g_line(-7, -56, -15, -86, 3.4f, FIG, 1);
-    for (int k = 0; k < 3; k++) g_line(-15 + k * 2.f, -86 - k, -19 + k * 2.f, -94 - k, 1.2f, FIG, 1);
-    /* long cloak and hood */
-    POLY(-14, 0, 12, 0, 11, -44, 7, -64, 1, -82, -8, -70, -12, -46);
-    g_ellipse(3, -64, 4.5f, 6.5f, INK, 1);
-    g_glow(1.6f, -65, 2, ACC, 1); g_glow(4.8f, -65, 2, ACC, 1);
-    g_line(-12, -20, 11, -20, 0.8f, INK, 0.7f);
-    g_line(-2, -44, -4, -4, 1, INK, 0.6f);
-    /* the bow, drawn */
-    float pull = 2 + sinf(t * 1.5f) * 1.5f;
-    g_arc(13, -50, 11, 28, -90, 90, 2.2f, FIG, 1);
-    g_line(13, -78, 13 - pull, -50, 0.8f, FIG, 0.9f);
-    g_line(13 - pull, -50, 13, -22, 0.8f, FIG, 0.9f);
-    g_line(4, -55, 13, -50, 3, FIG, 1);
-    g_line(13 - pull, -50, 31, -50, 1.3f, FIG, 1);
-    float tip[] = { 31, -52.5f, 36, -50, 31, -47.5f };
-    g_poly(tip, 3, ACC, 1);
-    g_glow(33, -50, 6, ACC, 0.6f);
-}
-
-static void alchemist(float t)
-{
-    POLY(-13, 0, 13, 0, 9, -54, -9, -54);
-    g_line(-11, -22, 11, -22, 0.8f, INK, 0.6f);
-    g_line(-9, -50, 6, -12, 2.4f, INK, 0.8f);                 /* strap */
-    float sat[] = { 2, -18, 14, -18, 14, -6, 2, -6 };
-    g_poly(sat, 4, FIG, 1);
-    g_line(2, -14, 14, -14, 0.8f, INK, 0.8f);
-    g_ellipse(0, -62, 7, 8, FIG, 1);
-    g_ring(-2.5f, -63, 2.6f, 2.6f, 1, INK, 1); g_ring(3.5f, -63, 2.6f, 2.6f, 1, INK, 1);
-    g_glow(-2.5f, -63, 2.5f, ACC, 0.9f); g_glow(3.5f, -63, 2.5f, ACC, 0.9f);
-    g_ellipse(1, -70, 17, 3.5f, FIG, 1);                       /* hat brim */
-    POLY(-8, -71, 9, -71, 6, -86, -2, -90);
-    g_line(-7, -74, 8, -74, 1.4f, INK, 0.8f);
-    /* a glowing flask held out */
-    g_line(6, -46, 18, -40, 3.4f, FIG, 1);
-    g_line(21, -46, 21, -42, 2.4f, FIG, 1);
-    g_disc(21, -36, 5.5f, ACC, 1);
-    g_ring(21, -36, 5.5f, 5.5f, 1, FIG, 1);
-    g_glow(21, -36, 16, ACC, 0.45f);
-    for (int k = 0; k < 3; k++) {
-        float ph = fmodf(t * 0.9f + k * 0.33f, 1.f);
-        g_glow(21 + sinf(t * 3 + k) * 3, -46 - ph * 20, 1.8f, ACC, 1 - ph);
-    }
-}
-
-static void bard(float t)
-{
-    POLY(-12, 0, 12, 0, 10, -48, -10, -48);
-    g_line(-10, -26, 10, -26, 1, INK, 0.7f);
-    g_line(0, -48, 0, -26, 0.8f, INK, 0.5f);
-    g_ellipse(0, -58, 8, 9, FIG, 1);
-    g_line(-3, -60, 5, -60, 1.6f, INK, 1);
-    /* cap with a feather */
-    POLY(-9, -64, 10, -64, 6, -72, -6, -72);
-    float fw = sinf(t * 2) * 2;
-    g_line(4, -70, -12, -86 + fw, 1.8f, ACC, 1);
-    g_line(-2, -76, -6, -74 + fw * 0.5f, 1, ACC, 0.8f);
-    g_line(-7, -80, -11, -78 + fw * 0.7f, 1, ACC, 0.8f);
-    /* the lute */
-    g_line(14, -42, 32, -66, 2.4f, FIG, 1);
-    g_line(30, -64, 35, -70, 3, FIG, 1);
-    g_ellipse(11, -36, 10, 9, FIG, 1);
-    g_disc(12, -37, 2.6f, INK, 1);
-    g_line(4, -40, 12, -30, 3, FIG, 1);                          /* strumming hand */
-    /* notes drifting up */
-    for (int k = 0; k < 2; k++) {
-        float ph = fmodf(t * 0.5f + k * 0.5f, 1.f);
-        float x = 24 + k * 8 + sinf(t * 2 + k) * 3, y = -52 - ph * 34;
-        g_disc(x, y, 1.8f, ACC, 1 - ph);
-        g_line(x + 1.6f, y, x + 1.6f, y - 6, 0.9f, ACC, 1 - ph);
-    }
-}
-
-static void bonewright(float t)
-{
-    /* the staff, topped with a little skull */
-    g_line(-20, 0, -20, -98, 2, FIG, 1);
-    g_disc(-20, -104, 6, FIG, 1);
-    g_disc(-22, -105, 1.5f, INK, 1); g_disc(-18, -105, 1.5f, INK, 1);
-    g_glow(-20, -105, 14, ACC, 0.35f);
-    for (int k = 0; k < 3; k++) g_line(-26, -92 + k * 4.f, -14, -92 + k * 4.f, 1, FIG, 0.9f);
-    /* broad robe */
-    POLY(-15, 0, 15, 0, 12, -50, 17, -66, 0, -72, -16, -66, -11, -50);
-    for (int k = 0; k < 4; k++) g_line(-8, -62 + k * 6.f, 8, -62 + k * 6.f, 1.1f, INK, 0.8f);   /* ribs on the chest */
-    g_line(0, -64, 0, -40, 1, INK, 0.8f);
-    /* the skull mask */
-    g_disc(0, -82, 9, FIG, 1);
-    float jw[] = { -5, -75, 5, -75, 4, -70, -4, -70 };
-    g_poly(jw, 4, FIG, 1);
-    g_disc(-3.2f, -83, 2.4f, INK, 1); g_disc(3.2f, -83, 2.4f, INK, 1);
-    g_glow(-3.2f, -83, 2.4f, ACC, 1); g_glow(3.2f, -83, 2.4f, ACC, 1);
-    /* bone shards circling */
-    for (int k = 0; k < 3; k++) {
-        float an = t * 1.6f + k * 2.094f;
-        float x = cosf(an) * 24, y = -44 + sinf(an) * 8;
-        g_line(x - 3, y - 1, x + 3, y + 1, 2, FIG, sinf(an) > 0 ? 1 : 0.55f);
-        g_glow(x, y, 4, ACC, 0.3f);
-    }
-}
-
-/* ------------------------------------------------------------------ */
 /* Lantern Hill                                                         */
 /* ------------------------------------------------------------------ */
 const float TOWN_X[6] = { 52, 134, 216, 298, 380, 462 };
@@ -399,21 +219,6 @@ void art_town_lights(float t, Col gold, Col ember)
     g_glow(TOWN_X[5] - 2, GROUND - 93, 3, ember, 1); g_glow(TOWN_X[5] + 2, GROUND - 93, 3, ember, 1);
 }
 
-void art_hero(int cls, float x, float by, float t, float lean, float scale)
-{
-    g_tf(x, by, scale, lean);
-    switch (cls) {
-    case CL_KNIGHT: knight(t); break;
-    case CL_ROGUE: rogue(t); break;
-    case CL_PRIEST: priest(t); break;
-    case CL_MAGE: mage(t); break;
-    case CL_RANGER: ranger(t); break;
-    case CL_ALCHEMIST: alchemist(t); break;
-    case CL_BARD: bard(t); break;
-    case CL_BONEWRIGHT: bonewright(t); break;
-    }
-    g_tf_reset();
-}
 
 /* ------------------------------------------------------------------ */
 /* monsters (they face left)                                            */
@@ -616,14 +421,14 @@ void art_monster(int type, float x, float by, float t, float lean, float scale)
 
 float art_top(int hero, int type)
 {
-    if (hero) { static const float h[NCLASS] = { 104, 84, 100, 82, 94, 90, 86, 110 }; return h[type]; }
+    if (hero) return hero_height(type);
     static const float m[NMON] = { 100, 28, 118, 74, 112, 150, 52 };
     return m[type];
 }
 
 float art_halfwidth(int hero, int type)
 {
-    if (hero) return 24;
+    if (hero) return 30;
     static const float m[NMON] = { 22, 26, 22, 28, 34, 60, 26 };
     return m[type];
 }
